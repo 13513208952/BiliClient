@@ -1,115 +1,217 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
+import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as path;
-
-class NostalgiaEntry {
-  const NostalgiaEntry._({this.aid, this.bvid});
-
-  final int? aid;
-  final String? bvid;
-
-  String get key => aid == null ? bvid! : 'av$aid';
-  String get serialized => aid == null ? bvid! : 'av$aid';
-}
+import 'package:sqlite3/sqlite3.dart';
+import 'package:synchronized/synchronized.dart';
 
 abstract final class NostalgiaListService {
-  static const _assetPath = 'av_list.txt';
-  static List<NostalgiaEntry>? _cache;
+  static final _writes = Lock();
+  static Future<Database>? _opening;
+  static int _revision = 0;
 
-  static String get filePath => path.join(appSupportDirPath, _assetPath);
-
-  static Future<List<NostalgiaEntry>> entries() async {
-    if (_cache case final entries?) return entries;
-
-    final file = File(filePath);
-    final String source;
-    if (await file.exists()) {
-      source = await file.readAsString();
-    } else {
-      source = await rootBundle.loadString(_assetPath);
-      await _write(_parse(source));
+  static Future<Database> _database() async {
+    final opening = _opening ??= _open();
+    try {
+      return await opening;
+    } catch (_) {
+      if (identical(_opening, opening)) _opening = null;
+      rethrow;
     }
-
-    final entries = List<NostalgiaEntry>.unmodifiable(_parse(source));
-    _cache = entries;
-    return entries;
   }
 
-  static Future<int> importText(String source) async {
-    final imported = _requireEntries(source);
-    final merged = <String, NostalgiaEntry>{
-      for (final entry in await entries()) entry.key: entry,
-      for (final entry in imported) entry.key: entry,
-    }.values.toList(growable: false);
-    await _write(merged);
-    return merged.length;
+  static Future<Database> _open() async {
+    final location = path.join(appSupportDirPath, 'nostalgia.sqlite');
+    if (_initialized(location)) return sqlite3.open(location);
+    final legacy = File(path.join(appSupportDirPath, 'av_list.txt'));
+    final source = await legacy.exists()
+        ? await legacy.readAsString()
+        : await rootBundle.loadString('av_list.txt');
+    final cursor =
+        GStorage.setting.get(SettingBoxKey.nostalgiaCursor, defaultValue: 0)
+            as int;
+    await Isolate.run(() => _migrate(location, source, cursor));
+    return sqlite3.open(location);
   }
 
-  static Future<int> overwriteText(String source) async {
-    final entries = _requireEntries(source);
-    await _write(entries);
-    await GStorage.setting.put(SettingBoxKey.nostalgiaCursor, 0);
-    return entries.length;
+  static bool _initialized(String location) {
+    final db = sqlite3.open(location);
+    try {
+      return db.userVersion == 1;
+    } finally {
+      db.close();
+    }
   }
 
-  static Future<void> clear() async {
-    await _write(const []);
-    await GStorage.setting.put(SettingBoxKey.nostalgiaCursor, 0);
+  static void _migrate(String location, String source, int cursor) {
+    final db = sqlite3.open(location);
+    try {
+      _transaction(db, () {
+        db.execute(
+          'CREATE TABLE 名单 (序号 INTEGER PRIMARY KEY, av号 INTEGER NOT NULL UNIQUE)',
+        );
+        db.execute('CREATE TABLE 进度 (当前播放进度 INTEGER NOT NULL)');
+        final ids = _parse(source);
+        final legacyAid = cursor >= 0 && cursor < ids.length
+            ? ids[cursor]
+            : null;
+        final unique = ids.toSet().toList();
+        _append(db, unique, 0);
+        db.execute('INSERT INTO 进度 VALUES (?)', [
+          unique.isEmpty
+              ? 0
+              : legacyAid == null
+              ? 1
+              : unique.indexOf(legacyAid) + 1,
+        ]);
+        db.userVersion = 1;
+      });
+    } finally {
+      db.close();
+    }
   }
 
-  static Future<int> resetRandomCursor() async {
-    final count = (await entries()).length;
-    final cursor = count == 0 ? 0 : Random().nextInt(count);
-    await GStorage.setting.put(SettingBoxKey.nostalgiaCursor, cursor);
+  static Future<({int count, int cursor, int revision})> status() =>
+      _writes.synchronized(() async {
+        final db = await _database();
+        return (
+          count: _count(db),
+          cursor:
+              db.select('SELECT 当前播放进度 FROM 进度').single.values.single as int,
+          revision: _revision,
+        );
+      });
+
+  static int _count(Database db) =>
+      db.select('SELECT coalesce(max(序号),0) FROM 名单').single.values.single
+          as int;
+
+  static Future<List<int>> batch(int start, int limit, int revision) =>
+      _writes.synchronized(() async {
+        final db = await _database();
+        if (revision != _revision) return const [];
+        return [
+          for (final row in db.select(
+            'SELECT av号 FROM 名单 WHERE 序号 >= ? ORDER BY 序号 LIMIT ?',
+            [start, limit],
+          ))
+            row['av号'] as int,
+        ];
+      });
+
+  static Future<bool> saveCursor(int cursor, int revision) =>
+      _writes.synchronized(() async {
+        final db = await _database();
+        if (revision != _revision) return false;
+        db.execute('UPDATE 进度 SET 当前播放进度=?', [cursor]);
+        return true;
+      });
+
+  static Future<int> importText(String source) =>
+      _change(source, replace: false);
+  static Future<int> overwriteText(String source) =>
+      _change(source, replace: true);
+
+  static Future<int> _change(String source, {required bool replace}) =>
+      _writes.synchronized(() async {
+        await _database();
+        final location = path.join(appSupportDirPath, 'nostalgia.sqlite');
+        final count = await Isolate.run(
+          () => _import(location, source, replace),
+        );
+        _revision++;
+        return count;
+      });
+
+  static int _import(String location, String source, bool replace) {
+    final ids = _parse(source);
+    if (ids.isEmpty) throw const FormatException('文件中没有有效的 AV/BV 号');
+    final db = sqlite3.open(location);
+    try {
+      return _transaction(db, () {
+        if (replace) db.execute('DELETE FROM 名单');
+        final oldCount = _count(db);
+        final count = _append(db, ids, oldCount);
+        if (oldCount == 0) db.execute('UPDATE 进度 SET 当前播放进度=1');
+        return count;
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  static Future<void> clear() => _writes.synchronized(() async {
+    final db = await _database();
+    _transaction(db, () {
+      db.execute('DELETE FROM 名单');
+      db.execute('UPDATE 进度 SET 当前播放进度=0');
+    });
+    _revision++;
+  });
+
+  static Future<int> resetRandomCursor() => _writes.synchronized(() async {
+    final db = await _database();
+    final count = _count(db);
+    final cursor = count == 0 ? 0 : Random().nextInt(count) + 1;
+    db.execute('UPDATE 进度 SET 当前播放进度=?', [cursor]);
+    _revision++;
     return cursor;
-  }
+  });
 
-  static int currentCursor() =>
-      GStorage.setting.get(SettingBoxKey.nostalgiaCursor, defaultValue: 0);
-
-  static List<NostalgiaEntry> _requireEntries(String source) {
-    final entries = _parse(source);
-    if (entries.isEmpty) {
-      throw const FormatException('文件中没有有效的 AV/BV 号');
+  static T _transaction<T>(Database db, T Function() action) {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final result = action();
+      db.execute('COMMIT');
+      return result;
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
     }
-    return entries;
   }
 
-  static List<NostalgiaEntry> _parse(String source) {
-    final entries = <NostalgiaEntry>[];
+  static int _append(Database db, Iterable<int> ids, int count) {
+    final insert = db.prepare(
+      'INSERT INTO 名单 VALUES (?, ?) ON CONFLICT(av号) DO NOTHING',
+    );
+    try {
+      for (final aid in ids) {
+        insert.execute([count + 1, aid]);
+        count += db.updatedRows;
+      }
+      return count;
+    } finally {
+      insert.close();
+    }
+  }
+
+  static List<int> _parse(String source) {
+    final ids = <int>[];
     final seen = <String>{};
     for (final raw in source.split(RegExp(r'[\s,;]+'))) {
       final value = raw.trim();
-      if (value.length < 3) continue;
-
       final lower = value.toLowerCase();
+      if (value.length < 3) continue;
       if (lower.startsWith('av')) {
         final aid = int.tryParse(value.substring(2));
-        if (aid != null && aid > 0 && seen.add('av$aid')) {
-          entries.add(NostalgiaEntry._(aid: aid));
-        }
-      } else if (lower.startsWith('bv')) {
-        final bvid = 'BV${value.substring(2)}';
-        if (seen.add(bvid)) {
-          entries.add(NostalgiaEntry._(bvid: bvid));
+        if (aid != null && aid > 0 && seen.add('av$aid')) ids.add(aid);
+      } else if (lower.startsWith('bv') && value.length == 12) {
+        final bv = 'BV${value.substring(2)}';
+        if (!seen.add(bv)) continue;
+        try {
+          final aid = IdUtils.bv2av(bv);
+          if (aid > 0 && IdUtils.av2bv(aid) == bv) ids.add(aid);
+        } on Error {
+          // Ignore invalid BV tokens, just like invalid AV tokens.
         }
       }
     }
-    return entries;
-  }
-
-  static Future<void> _write(List<NostalgiaEntry> entries) async {
-    final file = File(filePath);
-    await file.create(recursive: true);
-    final content = entries.isEmpty
-        ? ''
-        : '${entries.map((entry) => entry.serialized).join('\n')}\n';
-    await file.writeAsString(content, flush: true);
-    _cache = List<NostalgiaEntry>.unmodifiable(entries);
+    return ids;
   }
 }

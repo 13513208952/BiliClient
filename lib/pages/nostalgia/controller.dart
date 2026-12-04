@@ -8,10 +8,8 @@ import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/services/nostalgia_list_service.dart';
 import 'package:PiliPlus/services/nostalgia_title_filter.dart';
 import 'package:PiliPlus/services/nostalgia_uploader_filter.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 
-/// 怀旧推荐：只依赖持久化 av_list.txt 与一个持久化游标。
+/// 怀旧推荐：按序号分批读取 SQLite 名单，并保存下一次读取的位置。
 ///
 /// 每次取一页时按游标顺序在线请求视频信息，游标随消耗前进；
 /// 清单耗尽后回到开头继续循环。失效条目按有界次数跳过，
@@ -24,46 +22,39 @@ class NostalgiaController extends RcmdController {
   static const int _concurrency = 4;
   static const int _maxAttemptsPerPage = 200;
 
-  int _cursor = 0;
-
-  @override
-  void onInit() {
-    _cursor = NostalgiaListService.currentCursor();
-    super.onInit();
-  }
-
   @override
   Future<LoadingState<List<dynamic>?>> customGetData() async {
-    final entries = await NostalgiaListService.entries();
-    if (entries.isEmpty) {
-      return const Success([]);
-    }
-    if (_cursor < 0 || _cursor >= entries.length) {
-      _cursor = 0;
-    }
+    final state = await NostalgiaListService.status();
+    if (state.count == 0) return const Success([]);
+    var cursor = state.cursor;
 
     final result = <RcmdVideoItemModel>[];
     int attempts = 0;
-    final maxAttempts = _maxAttemptsPerPage < entries.length * 2
+    final maxAttempts = _maxAttemptsPerPage < state.count * 2
         ? _maxAttemptsPerPage
-        : entries.length * 2;
+        : state.count * 2;
     final titleFilter = NostalgiaTitleFilter.pattern;
 
     while (result.length < pageSize && attempts < maxAttempts) {
-      final batch = <NostalgiaEntry>[];
-      var pos = _cursor;
-      while (batch.length < _concurrency &&
-          batch.length < maxAttempts - attempts) {
-        batch.add(entries[pos]);
-        pos++;
-        if (pos >= entries.length) {
-          pos = 0;
-        }
-      }
-      if (batch.isEmpty) {
-        break;
-      }
-      _cursor = pos;
+      final remaining = maxAttempts - attempts;
+      final limit = remaining < _concurrency ? remaining : _concurrency;
+      final first = await NostalgiaListService.batch(
+        cursor,
+        limit,
+        state.revision,
+      );
+      if (first.isEmpty) return const Success([]);
+      final batch = first.length == limit
+          ? first
+          : [
+              ...first,
+              ...await NostalgiaListService.batch(
+                1,
+                limit - first.length,
+                state.revision,
+              ),
+            ];
+      cursor = (cursor - 1 + batch.length) % state.count + 1;
       attempts += batch.length;
 
       final videos = await Future.wait(batch.map(_fetch));
@@ -77,7 +68,9 @@ class NostalgiaController extends RcmdController {
       }
     }
 
-    await GStorage.setting.put(SettingBoxKey.nostalgiaCursor, _cursor);
+    if (!await NostalgiaListService.saveCursor(cursor, state.revision)) {
+      return const Success([]);
+    }
     result.removeWhere(_isBlocked);
     return Success(result);
   }
@@ -104,18 +97,13 @@ class NostalgiaController extends RcmdController {
     return queryData();
   }
 
-  Future<void> reloadFromStorage() {
-    _cursor = NostalgiaListService.currentCursor();
-    return onRefresh();
-  }
+  Future<void> reloadFromStorage() => onRefresh();
 
-  Future<RcmdVideoItemModel?> _fetch(NostalgiaEntry entry) async {
+  Future<RcmdVideoItemModel?> _fetch(int aid) async {
     try {
       final res = await Request().get(
         Api.videoIntro,
-        queryParameters: entry.aid != null
-            ? {'aid': entry.aid}
-            : {'bvid': entry.bvid},
+        queryParameters: {'aid': aid},
       );
       final data = res.data;
       if (data is! Map || data['code'] != 0) {

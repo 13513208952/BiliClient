@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/nostalgia/controller.dart';
-import 'package:PiliPlus/pages/setting/pages/availability_support_tile.dart';
 import 'package:PiliPlus/services/nostalgia_list_service.dart';
 import 'package:PiliPlus/services/nostalgia_title_filter.dart';
 import 'package:PiliPlus/services/nostalgia_uploader_filter.dart';
@@ -123,13 +122,9 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
                 title: const Text('从 TXT 覆盖导入'),
                 onTap: _importUploaders,
               ),
-              ListTile(
-                title: const Text('导出 TXT'),
-                onTap: _exportUploaders,
-              ),
+              ListTile(title: const Text('导出 TXT'), onTap: _exportUploaders),
             ],
           ),
-          const AvailabilitySupportTile(),
         ],
       ),
     );
@@ -153,7 +148,9 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
 
   Future<void> _exportUploaders() => StorageUtils.saveBytes2File(
     name: '怀旧模式UP主拦截列表.txt',
-    bytes: Uint8List.fromList(utf8.encode(NostalgiaUploaderFilter.exportText())),
+    bytes: Uint8List.fromList(
+      utf8.encode(NostalgiaUploaderFilter.exportText()),
+    ),
     allowedExtensions: const ['txt'],
   );
 
@@ -165,9 +162,7 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
         title: const Text('怀旧推荐标题屏蔽词'),
         content: TextFormField(
           initialValue: value,
-          decoration: const InputDecoration(
-            helperText: '使用 | 分隔；正则表达式，不区分大小写',
-          ),
+          decoration: const InputDecoration(helperText: '使用 | 分隔；正则表达式，不区分大小写'),
           onChanged: (text) => value = text,
         ),
         actions: [
@@ -215,14 +210,11 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
   }
 
   Future<void> _reloadStatus() async {
-    final entries = await NostalgiaListService.entries();
+    final state = await NostalgiaListService.status();
     if (!mounted) return;
     setState(() {
-      _count = entries.length;
-      _cursor = _normalizedCursor(
-        NostalgiaListService.currentCursor(),
-        entries.length,
-      );
+      _count = state.count;
+      _cursor = state.cursor == 0 ? 0 : state.cursor - 1;
       _busy = false;
     });
   }
@@ -273,10 +265,10 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
     _refreshActiveFeed();
     if (!mounted) return;
     setState(() {
-      _cursor = cursor;
+      _cursor = cursor == 0 ? 0 : cursor - 1;
       _busy = false;
     });
-    SmartDialog.showToast(_count == 0 ? 'AV 列表为空' : '已随机重置到第 ${cursor + 1} 项');
+    SmartDialog.showToast(cursor == 0 ? 'AV 列表为空' : '已随机重置到第 $cursor 项');
   }
 
   Future<void> _confirmClear() async {
@@ -317,15 +309,12 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
     setState(() => _busy = true);
     try {
       final count = await change();
-      final cursor = _normalizedCursor(
-        NostalgiaListService.currentCursor(),
-        count,
-      );
+      final state = await NostalgiaListService.status();
       _refreshActiveFeed();
       if (!mounted) return;
       setState(() {
         _count = count;
-        _cursor = cursor;
+        _cursor = state.cursor == 0 ? 0 : state.cursor - 1;
       });
       SmartDialog.showToast(success(count));
     } catch (error) {
@@ -340,7 +329,4 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
       unawaited(Get.find<NostalgiaController>().reloadFromStorage());
     }
   }
-
-  static int _normalizedCursor(int cursor, int count) =>
-      count == 0 || cursor < 0 || cursor >= count ? 0 : cursor;
 }

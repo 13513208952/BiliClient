@@ -28,15 +28,12 @@ public class MainActivity extends AudioServiceActivity {
     private static final String DOWNLOAD_CHANNEL = "com.bilibilitakemeback/download";
     private final ExecutorService muxExecutor = Executors.newSingleThreadExecutor();
     private MethodChannel downloadChannel;
-    private AvailabilitySupportChannel availabilitySupport;
     private RecommendArchiveChannel recommendArchive;
 
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
         super.configureFlutterEngine(flutterEngine);
         AndroidHelper.attachActivity(this);
-        availabilitySupport = new AvailabilitySupportChannel(
-                this, flutterEngine.getDartExecutor().getBinaryMessenger());
         recommendArchive = new RecommendArchiveChannel(
                 this, flutterEngine.getDartExecutor().getBinaryMessenger());
         downloadChannel = new MethodChannel(
@@ -97,10 +94,6 @@ public class MainActivity extends AudioServiceActivity {
 
     @Override
     public void cleanUpFlutterEngine(@NonNull FlutterEngine flutterEngine) {
-        if (availabilitySupport != null) {
-            availabilitySupport.close();
-            availabilitySupport = null;
-        }
         if (recommendArchive != null) {
             recommendArchive.close();
             recommendArchive = null;
@@ -117,10 +110,7 @@ public class MainActivity extends AudioServiceActivity {
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         if (recommendArchive != null
                 && recommendArchive.onActivityResult(requestCode, resultCode, data)) return;
-        if (availabilitySupport == null
-                || !availabilitySupport.onActivityResult(requestCode, resultCode, data)) {
-            super.onActivityResult(requestCode, resultCode, data);
-        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
@@ -132,19 +122,6 @@ public class MainActivity extends AudioServiceActivity {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(attributes);
         }
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        AvailabilityWorker.onWake(getApplicationContext(), this);
-    }
-
-    @Override
-    protected void onStop() {
-        if (availabilitySupport != null) availabilitySupport.setHangMode(false);
-        AvailabilityWorker.onHidden(this);
-        super.onStop();
     }
 
     @Override
