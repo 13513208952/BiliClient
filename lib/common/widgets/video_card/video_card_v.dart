@@ -28,6 +28,7 @@ class VideoCardV extends StatelessWidget {
   final VoidCallback? onRemove;
   final VoidCallback? onNostalgiaBlock;
   final VoidCallback? onNostalgiaDislike;
+  final VoidCallback? onAiTitleBlock;
 
   const VideoCardV({
     super.key,
@@ -35,6 +36,7 @@ class VideoCardV extends StatelessWidget {
     this.onRemove,
     this.onNostalgiaBlock,
     this.onNostalgiaDislike,
+    this.onAiTitleBlock,
   });
 
   Future<void> onPushDetail() async {
@@ -152,6 +154,7 @@ class VideoCardV extends StatelessWidget {
               onRemove: onRemove,
               onNostalgiaBlock: onNostalgiaBlock,
               onNostalgiaDislike: onNostalgiaDislike,
+              onAiTitleBlock: onAiTitleBlock,
             ),
           ),
       ],
@@ -171,9 +174,7 @@ class VideoCardV extends StatelessWidget {
                 "${videoItem.title}\n",
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  height: 1.38,
-                ),
+                style: const TextStyle(height: 1.38),
               ),
             ),
             videoStat(context, theme),
@@ -239,16 +240,10 @@ class VideoCardV extends StatelessWidget {
   Widget videoStat(BuildContext context, ThemeData theme) {
     return Row(
       children: [
-        StatWidget(
-          type: StatType.play,
-          value: videoItem.stat.view,
-        ),
+        StatWidget(type: StatType.play, value: videoItem.stat.view),
         if (videoItem.goto != 'picture') ...[
           const SizedBox(width: 4),
-          StatWidget(
-            type: StatType.danmaku,
-            value: videoItem.stat.danmu,
-          ),
+          StatWidget(type: StatType.danmaku, value: videoItem.stat.danmu),
         ],
         if (videoItem is RcmdVideoItemModel) ...[
           const Spacer(),

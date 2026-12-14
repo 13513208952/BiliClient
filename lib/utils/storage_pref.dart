@@ -2,8 +2,6 @@ import 'dart:io';
 
 import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recognizer.dart'
     show deviceTouchSlop;
-import 'package:PiliPlus/common/widgets/pair.dart';
-import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
@@ -13,8 +11,7 @@ import 'package:PiliPlus/models/common/member/tab_type.dart';
 import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/models/common/reply/reply_sort_type.dart';
-import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
-import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
+import 'package:PiliPlus/models/video/play/skip_type.dart';
 import 'package:PiliPlus/models/common/super_chat_type.dart';
 import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
@@ -40,10 +37,7 @@ import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:PiliPlus/utils/utils.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flex_seed_scheme/flex_seed_scheme.dart' show FlexSchemeVariant;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
@@ -116,33 +110,6 @@ abstract final class Pref {
       defaultValue: const [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0],
     ),
   );
-
-  static List<Pair<SegmentType, SkipType>> get blockSettings {
-    final list = _setting.get(SettingBoxKey.blockSettings) as List?;
-    if (list == null || list.length != SegmentType.values.length) {
-      return SegmentType.values
-          .map((i) => Pair(first: i, second: SkipType.skipOnce))
-          .toList();
-    }
-    return SegmentType.values
-        .map(
-          (item) =>
-              Pair(first: item, second: SkipType.values[list[item.index]]),
-        )
-        .toList();
-  }
-
-  static List<Color> get blockColor {
-    final list = _setting.get(SettingBoxKey.blockColor) as List?;
-    if (list == null || list.length != SegmentType.values.length) {
-      return SegmentType.values.map((i) => i.color).toList();
-    }
-    return SegmentType.values.map((item) {
-      final String e = list[item.index];
-      final color = e.isNotEmpty ? int.tryParse('FF$e', radix: 16) : null;
-      return color != null ? Color(color) : item.color;
-    }).toList();
-  }
 
   static bool get feedBackEnable =>
       _setting.get(SettingBoxKey.feedBackEnable, defaultValue: false);
@@ -323,9 +290,6 @@ abstract final class Pref {
   static bool get showDynInteraction =>
       _setting.get(SettingBoxKey.showDynInteraction, defaultValue: true);
 
-  static double get blockLimit =>
-      _setting.get(SettingBoxKey.blockLimit, defaultValue: 0.0);
-
   static double get refreshDragPercentage =>
       _setting.get(SettingBoxKey.refreshDragPercentage, defaultValue: 0.25);
 
@@ -333,28 +297,6 @@ abstract final class Pref {
     SettingBoxKey.refreshDisplacement,
     defaultValue: PlatformUtils.isMobile ? 20.0 : 40.0,
   );
-
-  static String get blockUserID {
-    String? blockUserID = _setting.get(SettingBoxKey.blockUserID);
-    if (blockUserID == null || blockUserID.isEmpty) {
-      blockUserID = Digest(
-        List.generate(16, (_) => Utils.random.nextInt(256)),
-      ).toString();
-      _setting.put(SettingBoxKey.blockUserID, blockUserID);
-    }
-    return blockUserID;
-  }
-
-  static bool get blockToast =>
-      _setting.get(SettingBoxKey.blockToast, defaultValue: true);
-
-  static String get blockServer => _setting.get(
-    SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
-
-  static bool get blockTrack =>
-      _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
 
   static bool get checkDynamic =>
       _setting.get(SettingBoxKey.checkDynamic, defaultValue: true);
@@ -747,9 +689,6 @@ abstract final class Pref {
 
   static bool get autoPiP =>
       _setting.get(SettingBoxKey.autoPiP, defaultValue: false);
-
-  static bool get enableSponsorBlock =>
-      _setting.get(SettingBoxKey.enableSponsorBlock, defaultValue: false);
 
   static bool get enableHA =>
       _setting.get(SettingBoxKey.enableHA, defaultValue: true);

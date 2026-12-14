@@ -53,13 +53,9 @@ class _WhisperSecPageState extends State<WhisperSecPage> {
                           onTap: () => e.type.action(
                             context: context,
                             controller: _controller,
-                            item: e,
                           ),
                           child: Row(
-                            children: [
-                              e.type.icon,
-                              Text('  ${e.title}'),
-                            ],
+                            children: [e.type.icon, Text('  ${e.title}')],
                           ),
                         ),
                       )

@@ -29,12 +29,15 @@ public class MainActivity extends AudioServiceActivity {
     private final ExecutorService muxExecutor = Executors.newSingleThreadExecutor();
     private MethodChannel downloadChannel;
     private RecommendArchiveChannel recommendArchive;
+    private AvailabilitySupportChannel availabilitySupport;
 
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
         super.configureFlutterEngine(flutterEngine);
         AndroidHelper.attachActivity(this);
         recommendArchive = new RecommendArchiveChannel(
+                this, flutterEngine.getDartExecutor().getBinaryMessenger());
+        availabilitySupport = new AvailabilitySupportChannel(
                 this, flutterEngine.getDartExecutor().getBinaryMessenger());
         downloadChannel = new MethodChannel(
                 flutterEngine.getDartExecutor().getBinaryMessenger(),
@@ -94,6 +97,10 @@ public class MainActivity extends AudioServiceActivity {
 
     @Override
     public void cleanUpFlutterEngine(@NonNull FlutterEngine flutterEngine) {
+        if (availabilitySupport != null) {
+            availabilitySupport.close();
+            availabilitySupport = null;
+        }
         if (recommendArchive != null) {
             recommendArchive.close();
             recommendArchive = null;
@@ -108,6 +115,7 @@ public class MainActivity extends AudioServiceActivity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (availabilitySupport != null && availabilitySupport.onActivityResult(requestCode, resultCode, data)) return;
         if (recommendArchive != null
                 && recommendArchive.onActivityResult(requestCode, resultCode, data)) return;
         super.onActivityResult(requestCode, resultCode, data);
@@ -133,6 +141,19 @@ public class MainActivity extends AudioServiceActivity {
                 callback.run();
             }
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        AvailabilityWorker.onWake(getApplicationContext(), this);
+    }
+
+    @Override
+    protected void onStop() {
+        if (availabilitySupport != null) availabilitySupport.setHangMode(false);
+        AvailabilityWorker.onHidden(this);
+        super.onStop();
     }
 
     @Override

@@ -33,7 +33,7 @@
 ## 构建信息
 
 - Android 包名：`com.bilibilitakemeback`
-- 版本：`0.2.3`（versionCode 5）
+- 版本：`0.2.4`（versionCode 8）
 - Android：minSdk 29，targetSdk 36
 - Flutter：3.44.7
 - JDK：21

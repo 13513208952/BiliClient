@@ -21,7 +21,6 @@ import 'package:PiliPlus/pages/common/common_intro_controller.dart'
 import 'package:PiliPlus/pages/main_reply/view.dart';
 import 'package:PiliPlus/pages/setting/models/play_settings.dart'
     show kMaxVolume;
-import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_mixin.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -50,25 +49,18 @@ import 'package:get/get.dart';
 import 'package:media_kit/media_kit.dart';
 
 class AudioController extends GetxController
-    with
-        GetTickerProviderStateMixin,
-        TripleMixin,
-        FavMixin,
-        BlockConfigMixin,
-        BlockMixin {
+    with GetTickerProviderStateMixin, TripleMixin, FavMixin {
   late Int64 id;
   late Int64 oid;
   late List<Int64> subId;
   late int itemType;
   Int64? extraId;
   late final PlaylistSource from;
-  @override
   late final bool isUgc = itemType == 1;
 
   final audioItem = Rxn<DetailItem>();
 
   bool _hasInit = false;
-  @override
   Player? player;
   late int cacheAudioQa;
 
@@ -153,7 +145,6 @@ class AudioController extends GetxController
     final String? audioUrl = args['audioUrl'];
     final hasAudioUrl = audioUrl != null;
     if (hasAudioUrl) {
-      _querySponsorBlock();
       _onOpenMedia(audioUrl, ua: BrowserUa.pc, referer: HttpString.baseUrl);
     }
     ConnectivityUtils.isWiFi.then((isWiFi) {
@@ -254,19 +245,7 @@ class AudioController extends GetxController
     }
   }
 
-  @pragma('vm:notify-debugger-on-exception')
-  void _querySponsorBlock() {
-    if (isUgc && enableSponsorBlock) {
-      try {
-        final bvid = IdUtils.av2bv(oid.toInt());
-        final cid = subId.first.toInt();
-        querySponsorBlock(bvid: bvid, cid: cid);
-      } catch (_) {}
-    }
-  }
-
   Future<bool> _queryPlayUrl() async {
-    _querySponsorBlock();
     final res = await AudioGrpc.audioPlayUrl(
       itemType: itemType,
       oid: oid,
@@ -714,25 +693,6 @@ class AudioController extends GetxController
       _queryPlayList(isInit: true);
     }
   }
-
-  @override
-  BlockConfigMixin get blockConfig => this;
-
-  @override
-  int get currPosInMilliseconds => player?.state.position.inMilliseconds ?? 0;
-
-  @override
-  int? get timeLength => player?.state.duration.inMilliseconds ?? 0;
-
-  @override
-  Future<void>? seekTo(Duration duration, {required bool isSeek}) =>
-      onSeek(duration);
-
-  @override
-  bool get autoPlay => true;
-
-  @override
-  bool get preInitPlayer => true;
 
   @override
   void onClose() {

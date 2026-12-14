@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/extension/three_dot_ext.dart';
 import 'package:PiliPlus/grpc/bilibili/app/im/v1.pb.dart'
     show Offset, Session, SessionPageType, SessionSecondaryReply, ThreeDotItem;
 import 'package:PiliPlus/grpc/im.dart';
@@ -8,9 +9,7 @@ import 'package:protobuf/protobuf.dart' show PbMap;
 
 class WhisperSecController
     extends CommonWhisperController<SessionSecondaryReply> {
-  WhisperSecController({
-    required this.sessionPageType,
-  });
+  WhisperSecController({required this.sessionPageType});
 
   PbMap<int, Offset>? offset;
   @override
@@ -45,15 +44,12 @@ class WhisperSecController
     Success<SessionSecondaryReply> response,
   ) {
     if (isRefresh) {
-      threeDotItems.value = response.response.threeDotItems;
+      threeDotItems.value = response.response.threeDotItems.visibleItems;
     }
     return false;
   }
 
   @override
   Future<LoadingState<SessionSecondaryReply>> customGetData() =>
-      ImGrpc.sessionSecondary(
-        offset: offset,
-        pageType: sessionPageType,
-      );
+      ImGrpc.sessionSecondary(offset: offset, pageType: sessionPageType);
 }

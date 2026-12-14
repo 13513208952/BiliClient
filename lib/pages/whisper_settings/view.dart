@@ -1,3 +1,6 @@
+import 'package:PiliPlus/services/ai_filter.dart';
+import 'package:PiliPlus/pages/setting/widgets/switch_item.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
 import 'package:PiliPlus/grpc/bilibili/app/im/v1.pb.dart'
@@ -41,9 +44,7 @@ class _WhisperSettingsPageState extends State<WhisperSettingsPage> {
     final ThemeData theme = Theme.of(context);
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        title: Obx(() => Text(_controller.title.value)),
-      ),
+      appBar: AppBar(title: Obx(() => Text(_controller.title.value))),
       body: Obx(() => _buildBody(theme, _controller.loadingState.value)),
     );
   }
@@ -86,42 +87,40 @@ class _WhisperSettingsPageState extends State<WhisperSettingsPage> {
         builder: (context) => SimpleDialog(
           clipBehavior: Clip.hardEdge,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
-          children: item.redirect.windowSelect.item.map(
-            (e) {
-              if (e.selected) {
-                selected ??= e.text;
-              }
-              return DialogOption(
-                onPressed: () async {
-                  if (!e.selected) {
-                    Get.back();
-                    for (final j in item.redirect.windowSelect.item) {
-                      j.selected = false;
-                    }
-                    item.redirect.selectedSummary = e.text;
-                    e.selected = true;
-                    _controller.loadingState.refresh();
-                    final settings = {key: item};
-                    final res = await _controller.onSet(settings);
-                    if (!res) {
-                      for (final j in item.redirect.windowSelect.item) {
-                        j.selected = j.text == selected;
-                      }
-                      item.redirect.selectedSummary = selected!;
-                      _controller.loadingState.refresh();
-                    }
+          children: item.redirect.windowSelect.item.map((e) {
+            if (e.selected) {
+              selected ??= e.text;
+            }
+            return DialogOption(
+              onPressed: () async {
+                if (!e.selected) {
+                  Get.back();
+                  for (final j in item.redirect.windowSelect.item) {
+                    j.selected = false;
                   }
-                },
-                child: Text(
-                  e.text,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: e.selected ? theme.colorScheme.primary : null,
-                  ),
+                  item.redirect.selectedSummary = e.text;
+                  e.selected = true;
+                  _controller.loadingState.refresh();
+                  final settings = {key: item};
+                  final res = await _controller.onSet(settings);
+                  if (!res) {
+                    for (final j in item.redirect.windowSelect.item) {
+                      j.selected = j.text == selected;
+                    }
+                    item.redirect.selectedSummary = selected!;
+                    _controller.loadingState.refresh();
+                  }
+                }
+              },
+              child: Text(
+                e.text,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: e.selected ? theme.colorScheme.primary : null,
                 ),
-              );
-            },
-          ).toList(),
+              ),
+            );
+          }).toList(),
         ),
       );
     } else if (item.redirect.otherPage.hasUrl()) {
@@ -166,8 +165,24 @@ class _WhisperSettingsPageState extends State<WhisperSettingsPage> {
             padding: EdgeInsets.only(
               bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
             ),
-            itemCount: keys.length,
+            itemCount:
+                keys.length +
+                (widget.imSettingType == IMSettingType.SETTING_TYPE_NEED_ALL
+                    ? 2
+                    : 0),
             itemBuilder: (context, index) {
+              if (index == keys.length)
+                return SetSwitchItem(
+                  title: '禁用“收到的赞”通知功能',
+                  setKey: SettingBoxKey.muteLikeNotifications,
+                  onChanged: (_) => refreshMessageBadges(),
+                );
+              if (index == keys.length + 1)
+                return SetSwitchItem(
+                  title: '反制AI评论',
+                  onChanged: (enabled) => AiFilter.comments.value = enabled,
+                  setKey: SettingBoxKey.antiAiComments,
+                );
               final key = keys[index];
               final item = response[key]!;
               return ImSettingsItem(

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/pages/video/reply/widgets/reply_visibility.dart';
 import 'dart:math';
 
 import 'package:PiliPlus/common/assets.dart';
@@ -98,7 +99,11 @@ class ReplyItemGrpc extends StatelessWidget {
   static int? replyLengthLimit = Pref.replyLengthLimit;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ReplyVisibility(
+    reply: replyItem,
+    child: Builder(builder: _buildVisible),
+  );
+  Widget _buildVisible(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
 
     void showMore() => showModalBottomSheet(
@@ -605,62 +610,65 @@ class ReplyItemGrpc extends StatelessWidget {
                     );
                   },
                 );
-                return InkWell(
-                  onTap: () =>
-                      replyReply?.call(replyItem, childReply.id.toInt()),
-                  onLongPress: showMore,
-                  onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
-                  child: Padding(
-                    padding: padding,
-                    child: Text.rich(
-                      style: TextStyle(
-                        height: 1.6,
-                        fontSize: 14,
-                        color: colorScheme.onSurface.withValues(alpha: 0.85),
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 2,
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: childReply.member.name,
-                            style: TextStyle(color: colorScheme.primary),
-                            recognizer: NoDeadlineTapGestureRecognizer()
-                              ..onTap = () {
-                                feedBack();
-                                Get.toNamed(
-                                  '/member?mid=${childReply.member.mid}',
-                                );
-                              },
-                          ),
-                          if (childReply.mid == upMid) ...[
-                            const TextSpan(text: ' '),
-                            const WidgetSpan(
-                              alignment: PlaceholderAlignment.middle,
-                              child: PBadge(
-                                text: 'UP',
-                                size: PBadgeSize.small,
-                                isStack: false,
-                                fontSize: 9,
-                                textScaleFactor: 1,
-                              ),
+                return ReplyVisibility(
+                  reply: childReply,
+                  child: InkWell(
+                    onTap: () =>
+                        replyReply?.call(replyItem, childReply.id.toInt()),
+                    onLongPress: showMore,
+                    onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
+                    child: Padding(
+                      padding: padding,
+                      child: Text.rich(
+                        style: TextStyle(
+                          height: 1.6,
+                          fontSize: 14,
+                          color: colorScheme.onSurface.withValues(alpha: 0.85),
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 2,
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: childReply.member.name,
+                              style: TextStyle(color: colorScheme.primary),
+                              recognizer: NoDeadlineTapGestureRecognizer()
+                                ..onTap = () {
+                                  feedBack();
+                                  Get.toNamed(
+                                    '/member?mid=${childReply.member.mid}',
+                                  );
+                                },
                             ),
-                            const TextSpan(text: ' '),
+                            if (childReply.mid == upMid) ...[
+                              const TextSpan(text: ' '),
+                              const WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: PBadge(
+                                  text: 'UP',
+                                  size: PBadgeSize.small,
+                                  isStack: false,
+                                  fontSize: 9,
+                                  textScaleFactor: 1,
+                                ),
+                              ),
+                              const TextSpan(text: ' '),
+                            ],
+                            TextSpan(
+                              text: childReply.root == childReply.parent
+                                  ? ': '
+                                  : childReply.mid == upMid
+                                  ? ''
+                                  : ' ',
+                            ),
+                            _buildMessage(
+                              context,
+                              colorScheme,
+                              childReply.content,
+                              childReply.replyControl,
+                            ),
                           ],
-                          TextSpan(
-                            text: childReply.root == childReply.parent
-                                ? ': '
-                                : childReply.mid == upMid
-                                ? ''
-                                : ' ',
-                          ),
-                          _buildMessage(
-                            context,
-                            colorScheme,
-                            childReply.content,
-                            childReply.replyControl,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),

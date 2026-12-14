@@ -1,3 +1,4 @@
+import 'package:PiliPlus/pages/setting/pages/title_filter_tile.dart';
 import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:typed_data';
@@ -5,14 +6,15 @@ import 'dart:typed_data';
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/nostalgia/controller.dart';
+import 'package:PiliPlus/pages/setting/pages/availability_support_tile.dart';
 import 'package:PiliPlus/services/nostalgia_list_service.dart';
-import 'package:PiliPlus/services/nostalgia_title_filter.dart';
+import 'package:PiliPlus/services/title_filter.dart';
 import 'package:PiliPlus/services/nostalgia_uploader_filter.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/storage_utils.dart';
-import 'package:file_picker/file_picker.dart';
+
 import 'package:flutter/material.dart' hide ListTile;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -100,18 +102,11 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
               ),
             ],
           ),
-          ExpansionTile(
-            leading: const Icon(Icons.filter_alt_outlined),
-            title: const Text('标题屏蔽词'),
-            subtitle: const Text('只过滤怀旧推荐，不区分年份'),
-            children: [
-              ListTile(title: const Text('编辑屏蔽词'), onTap: _editTitleRule),
-              ListTile(
-                title: const Text('从 TXT 覆盖导入'),
-                onTap: _importTitleRule,
-              ),
-              ListTile(title: const Text('导出 TXT'), onTap: _exportTitleRule),
-            ],
+          TitleFilterTile(
+            filter: TitleFilter.nostalgia,
+            title: '怀旧推荐标题屏蔽词',
+            subtitle: '只过滤怀旧推荐，不区分年份',
+            onSaved: _refreshActiveFeed,
           ),
           ExpansionTile(
             leading: const Icon(Icons.person_off_outlined),
@@ -125,6 +120,7 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
               ListTile(title: const Text('导出 TXT'), onTap: _exportUploaders),
             ],
           ),
+          const AvailabilitySupportTile(),
         ],
       ),
     );
@@ -132,7 +128,7 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
 
   Future<void> _importUploaders() async {
     try {
-      final text = await _pickTextFile();
+      final text = await pickTextFile();
       if (text == null) return;
       await NostalgiaUploaderFilter.overwrite(text);
       if (Get.isRegistered<NostalgiaController>()) {
@@ -153,61 +149,6 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
     ),
     allowedExtensions: const ['txt'],
   );
-
-  Future<void> _editTitleRule() async {
-    String value = NostalgiaTitleFilter.text;
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('怀旧推荐标题屏蔽词'),
-        content: TextFormField(
-          initialValue: value,
-          decoration: const InputDecoration(helperText: '使用 | 分隔；正则表达式，不区分大小写'),
-          onChanged: (text) => value = text,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, value),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-    if (result != null) await _saveTitleRule(result);
-  }
-
-  Future<void> _importTitleRule() async {
-    try {
-      final text = await _pickTextFile();
-      if (text != null) {
-        await _saveTitleRule(NostalgiaTitleFilter.fromTxt(text));
-      }
-    } catch (error) {
-      SmartDialog.showToast('导入失败：$error');
-    }
-  }
-
-  Future<void> _exportTitleRule() => StorageUtils.saveBytes2File(
-    name: '怀旧推荐标题屏蔽词.txt',
-    bytes: Uint8List.fromList(utf8.encode(NostalgiaTitleFilter.text)),
-    allowedExtensions: const ['txt'],
-  );
-
-  Future<void> _saveTitleRule(String text) async {
-    try {
-      await NostalgiaTitleFilter.save(text);
-      _refreshActiveFeed();
-      SmartDialog.showToast('已保存');
-    } on FormatException {
-      SmartDialog.showToast('正则表达式无效，未修改屏蔽词');
-    } catch (error) {
-      SmartDialog.showToast('保存失败：$error');
-    }
-  }
 
   Future<void> _reloadStatus() async {
     final state = await NostalgiaListService.status();
@@ -234,7 +175,7 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
   }
 
   Future<void> _import() async {
-    final source = await _pickTextFile();
+    final source = await pickTextFile();
     if (source == null) return;
     await _runListChange(
       () => NostalgiaListService.importText(source),
@@ -243,20 +184,12 @@ class _NostalgiaSettingPageState extends State<NostalgiaSettingPage> {
   }
 
   Future<void> _overwrite() async {
-    final source = await _pickTextFile();
+    final source = await pickTextFile();
     if (source == null) return;
     await _runListChange(
       () => NostalgiaListService.overwriteText(source),
       success: (count) => '覆盖完成，当前共 $count 项',
     );
-  }
-
-  Future<String?> _pickTextFile() async {
-    final result = await FilePicker.pickFile(
-      type: .custom,
-      allowedExtensions: const ['txt'],
-    );
-    return result?.xFile.readAsString();
   }
 
   Future<void> _resetRandomCursor() async {

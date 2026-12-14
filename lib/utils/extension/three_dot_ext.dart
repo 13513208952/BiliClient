@@ -23,16 +23,8 @@ extension ThreeDotItemTypeExt on ThreeDotItemType {
       Icons.delete_forever_outlined,
       size: 20,
     ),
-    ThreeDotItemType.THREE_DOT_ITEM_TYPE_UP_HELPER => const Icon(
-      Icons.live_tv,
-      size: 20,
-    ),
     ThreeDotItemType.THREE_DOT_ITEM_TYPE_CONTACTS => const Icon(
       Icons.account_box_outlined,
-      size: 20,
-    ),
-    ThreeDotItemType.THREE_DOT_ITEM_TYPE_FANS_GROUP_HELPER => const Icon(
-      Icons.notifications_none,
       size: 20,
     ),
     _ => const Icon(MdiIcons.circleMedium, size: 20),
@@ -41,7 +33,6 @@ extension ThreeDotItemTypeExt on ThreeDotItemType {
   void action({
     required BuildContext context,
     required CommonWhisperController controller,
-    required ThreeDotItem item,
   }) {
     switch (this) {
       case ThreeDotItemType.THREE_DOT_ITEM_TYPE_READ_ALL:
@@ -64,29 +55,21 @@ extension ThreeDotItemTypeExt on ThreeDotItemType {
             imSettingType: IMSettingType.SETTING_TYPE_NEED_ALL,
           ),
         );
-      case ThreeDotItemType.THREE_DOT_ITEM_TYPE_UP_HELPER:
-        dynamic talkerId = RegExp(r'/(\d{3,})').firstMatch(item.url)?.group(1);
-        if (talkerId != null) {
-          talkerId = int.parse(talkerId);
-          Get.toNamed(
-            '/whisperDetail',
-            arguments: {
-              'talkerId': talkerId,
-              'name': item.title,
-              'face': switch (talkerId) {
-                844424930131966 =>
-                  'https://message.biliimg.com/bfs/im/489a63efadfb202366c2f88853d2217b5ddc7a13.png',
-                844424930131964 =>
-                  'https://i0.hdslb.com/bfs/im_new/58eda511672db078466e7ab8db22a95c1503684976.png',
-                _ => item.icon,
-              },
-            },
-          );
-        }
       case ThreeDotItemType.THREE_DOT_ITEM_TYPE_CONTACTS:
         Get.to(const ContactPage(isFromSelect: false));
       default:
         SmartDialog.showToast('TODO: $name');
     }
   }
+}
+
+extension VisibleMessageMenu on Iterable<ThreeDotItem> {
+  List<ThreeDotItem> get visibleItems => where(
+    (e) => switch (e.type) {
+      ThreeDotItemType.THREE_DOT_ITEM_TYPE_UP_HELPER ||
+      ThreeDotItemType.THREE_DOT_ITEM_TYPE_LIVE_HELPER ||
+      ThreeDotItemType.THREE_DOT_ITEM_TYPE_FANS_GROUP_HELPER => false,
+      _ => !const {'应援团消息助手', '创作助手', '直播助手'}.contains(e.title.trim()),
+    },
+  ).toList(growable: false);
 }

@@ -1,3 +1,5 @@
+import 'package:PiliPlus/services/message_policy.dart';
+import 'package:PiliPlus/utils/extension/three_dot_ext.dart';
 import 'package:PiliPlus/grpc/bilibili/app/im/v1.pb.dart'
     show Offset, Session, SessionMainReply, SessionPageType, ThreeDotItem;
 import 'package:PiliPlus/grpc/im.dart';
@@ -57,11 +59,27 @@ class WhisperController extends CommonWhisperController<SessionMainReply> {
     queryData();
   }
 
+  int _request = 0;
   Future<void> queryMsgFeedUnread() async {
+    final request = ++_request;
+    final allowed = await MessagePolicy.allowsBadges();
+    if (isClosed || request != _request) return;
+    if (!allowed) {
+      unreadCounts.fillRange(0, unreadCounts.length, 0);
+      unreadCounts.refresh();
+      return;
+    }
+    if (MessagePolicy.muteLikes) unreadCounts[2] = 0;
     final res = await ImGrpc.getTotalUnread(unreadType: 2);
+    if (isClosed || request != _request || !MessagePolicy.enabled) return;
     if (res case Success(:final response)) {
       final data = MsgFeedUnread.fromJson(response.msgFeedUnread.unread);
-      final unreadCounts = [data.reply, data.at, data.like, data.sysMsg];
+      final unreadCounts = [
+        data.reply,
+        data.at,
+        MessagePolicy.muteLikes ? 0 : data.like,
+        data.sysMsg,
+      ];
       if (!listEquals(this.unreadCounts, unreadCounts)) {
         this.unreadCounts.value = unreadCounts;
       }
@@ -83,8 +101,8 @@ class WhisperController extends CommonWhisperController<SessionMainReply> {
     Success<SessionMainReply> response,
   ) {
     if (isRefresh) {
-      threeDotItems.value = response.response.threeDotItems;
-      outsideItem.value = response.response.outsideItem;
+      threeDotItems.value = response.response.threeDotItems.visibleItems;
+      outsideItem.value = response.response.outsideItem.visibleItems;
     }
     return false;
   }

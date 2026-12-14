@@ -6,7 +6,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/services/nostalgia_list_service.dart';
-import 'package:PiliPlus/services/nostalgia_title_filter.dart';
+import 'package:PiliPlus/services/title_filter.dart';
 import 'package:PiliPlus/services/nostalgia_uploader_filter.dart';
 
 /// 怀旧推荐：按序号分批读取 SQLite 名单，并保存下一次读取的位置。
@@ -33,7 +33,7 @@ class NostalgiaController extends RcmdController {
     final maxAttempts = _maxAttemptsPerPage < state.count * 2
         ? _maxAttemptsPerPage
         : state.count * 2;
-    final titleFilter = NostalgiaTitleFilter.pattern;
+    final titleFilter = TitleFilter.nostalgia.pattern;
 
     while (result.length < pageSize && attempts < maxAttempts) {
       final remaining = maxAttempts - attempts;
@@ -80,7 +80,7 @@ class NostalgiaController extends RcmdController {
 
   static bool _isBlocked(RcmdVideoItemModel video) =>
       NostalgiaUploaderFilter.blocks(video.owner) ||
-      NostalgiaTitleFilter.pattern?.hasMatch(video.title) == true;
+      TitleFilter.nostalgia.pattern?.hasMatch(video.title) == true;
 
   void hideBlockedVideos() {
     final videos = loadingState.value.data;

@@ -10,8 +10,9 @@ import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/pages/nostalgia/controller.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/services/nostalgia_uploader_filter.dart';
-import 'package:PiliPlus/services/nostalgia_title_filter.dart';
+import 'package:PiliPlus/services/title_filter.dart';
 import 'package:PiliPlus/services/recommend_history.dart';
+import 'package:PiliPlus/services/ai_filter.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/material.dart';
@@ -110,23 +111,14 @@ class _RcmdPageState extends State<RcmdPage>
                         : index;
                     return _card(
                       response[actualIndex],
-                      onRemove: () {
-                        if (controller.lastRefreshAt != null &&
-                            actualIndex < controller.lastRefreshAt!) {
-                          controller.lastRefreshAt =
-                              controller.lastRefreshAt! - 1;
-                        }
-                        controller.loadingState
-                          ..value.data!.removeAt(actualIndex)
-                          ..refresh();
-                      },
+                      onRemove: controller.removeCallback(
+                        response[actualIndex],
+                      ),
                     );
                   } else {
                     return _card(
                       response[index],
-                      onRemove: () => controller.loadingState
-                        ..value.data!.removeAt(index)
-                        ..refresh(),
+                      onRemove: controller.removeCallback(response[index]),
                     );
                   }
                 },
@@ -149,17 +141,34 @@ class _RcmdPageState extends State<RcmdPage>
     final card = VideoCardV(
       videoItem: item,
       onRemove: onRemove,
-      onNostalgiaDislike: feed is NostalgiaController ? () async {
-        try {
-          await NostalgiaTitleFilter.prependTitle(item.title);
-          feed.hideBlockedVideos();
-          SmartDialog.showToast('已加入怀旧推荐标题屏蔽词');
-        } catch (error) {
-          SmartDialog.showToast('保存标题屏蔽词失败：$error');
-        }
-      } : null,
-      onNostalgiaBlock: feed is NostalgiaController &&
-              uid != null && uid > 0 && name != null && name.isNotEmpty
+      onAiTitleBlock: feed.supportsRecommendHistory && AiFilter.fatigue
+          ? () async {
+              try {
+                await TitleFilter.ai.prependTitle(item.title);
+                feed.filterExisting();
+                SmartDialog.showToast('已保存');
+              } catch (error) {
+                SmartDialog.showToast('保存标题屏蔽词失败：$error');
+              }
+            }
+          : null,
+      onNostalgiaDislike: feed is NostalgiaController
+          ? () async {
+              try {
+                await TitleFilter.nostalgia.prependTitle(item.title);
+                feed.hideBlockedVideos();
+                SmartDialog.showToast('已加入怀旧推荐标题屏蔽词');
+              } catch (error) {
+                SmartDialog.showToast('保存标题屏蔽词失败：$error');
+              }
+            }
+          : null,
+      onNostalgiaBlock:
+          feed is NostalgiaController &&
+              uid != null &&
+              uid > 0 &&
+              name != null &&
+              name.isNotEmpty
           ? () async {
               try {
                 await NostalgiaUploaderFilter.add(uid, name);
@@ -232,9 +241,11 @@ class _ExposureCardState extends State<_ExposureCard> {
       _timer ??= Timer(const Duration(milliseconds: 300), () async {
         VisibilityDetectorController.instance.notifyNow();
         _timer = null;
-        if (!mounted || !_visible ||
+        if (!mounted ||
+            !_visible ||
             ModalRoute.of(context)?.isCurrent != true ||
-            WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
           return;
         }
         try {
@@ -242,7 +253,9 @@ class _ExposureCardState extends State<_ExposureCard> {
           await widget.onExposure();
         } catch (error, stack) {
           _recorded = false;
-          FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
+          FlutterError.reportError(
+            FlutterErrorDetails(exception: error, stack: stack),
+          );
         }
       });
     },

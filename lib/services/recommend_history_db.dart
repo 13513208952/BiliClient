@@ -8,6 +8,10 @@ final class RecommendHistoryDb {
   RecommendHistoryDb(String path) : _db = sqlite3.open(path) {
     _db.execute('PRAGMA journal_mode = WAL');
     _db.execute('''
+      CREATE TABLE IF NOT EXISTS ai_blocks (
+        id INTEGER PRIMARY KEY, uid INTEGER NOT NULL, ms INTEGER NOT NULL,
+        aid INTEGER NOT NULL, mid INTEGER NOT NULL, uploader TEXT NOT NULL, reason TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS cycles (
         uid INTEGER NOT NULL, period INTEGER NOT NULL,
         PRIMARY KEY (uid, period)
@@ -35,17 +39,30 @@ final class RecommendHistoryDb {
   static const _bucketMask = (1 << _bucketBits) - 1;
   static const _blockSize = 1024;
 
-  static int periodAt(DateTime local) => local.year * 2 + (local.month > 6 ? 1 : 0);
+  static int periodAt(DateTime local) =>
+      local.year * 2 + (local.month > 6 ? 1 : 0);
 
   static String periodLabel(int period) => '${period ~/ 2}-H${period % 2 + 1}';
 
+  void recordAiBlock({
+    required int uid,
+    required int ms,
+    required int aid,
+    required int mid,
+    required String uploader,
+    required String reason,
+  }) => _db.execute(
+    'INSERT INTO ai_blocks(uid,ms,aid,mid,uploader,reason) VALUES(?,?,?,?,?,?)',
+    [uid, ms, aid, mid, uploader, reason],
+  );
   void close() => _db.close();
 
   List<int> expired(int uid, int period) => [
     for (final row in _db.select(
       'SELECT period FROM cycles WHERE uid=? AND period<? ORDER BY period',
       [uid, period],
-    )) row['period'] as int,
+    ))
+      row['period'] as int,
   ];
 
   void _transaction(void Function() action) {
@@ -59,9 +76,8 @@ final class RecommendHistoryDb {
     }
   }
 
-  void _touch(int uid, int period) => _db.execute(
-    'INSERT OR IGNORE INTO cycles VALUES (?,?)', [uid, period],
-  );
+  void _touch(int uid, int period) =>
+      _db.execute('INSERT OR IGNORE INTO cycles VALUES (?,?)', [uid, period]);
 
   Set<int> _readBucket(int uid, int period, int bucket) {
     final rows = _db.select(
@@ -70,15 +86,23 @@ final class RecommendHistoryDb {
     );
     if (rows.isEmpty) return {};
     var value = 0;
-    return {for (final delta in _unpack(rows.single['payload'] as Uint8List)) value += delta};
+    return {
+      for (final delta in _unpack(rows.single['payload'] as Uint8List))
+        value += delta,
+    };
   }
 
   Set<int> shownAmong(int uid, int period, Iterable<int> aids) {
     final buckets = <int, Set<int>>{};
     return {
       for (final aid in aids)
-        if (buckets.putIfAbsent(aid >> _bucketBits,
-            () => _readBucket(uid, period, aid >> _bucketBits)).contains(aid & _bucketMask)) aid,
+        if (buckets
+            .putIfAbsent(
+              aid >> _bucketBits,
+              () => _readBucket(uid, period, aid >> _bucketBits),
+            )
+            .contains(aid & _bucketMask))
+          aid,
     };
   }
 
@@ -101,8 +125,13 @@ final class RecommendHistoryDb {
           deltas.add(offset - last);
           last = offset;
         }
-        _db.execute('INSERT OR REPLACE INTO shown VALUES (?,?,?,?,?)',
-          [uid, period, entry.key, offsets.length, _pack(deltas)]);
+        _db.execute('INSERT OR REPLACE INTO shown VALUES (?,?,?,?,?)', [
+          uid,
+          period,
+          entry.key,
+          offsets.length,
+          _pack(deltas),
+        ]);
       }
     });
   }
@@ -111,11 +140,18 @@ final class RecommendHistoryDb {
     if (aids.isEmpty) return;
     _transaction(() {
       _touch(uid, period);
-      var seq = _db.select('''
+      var seq =
+          _db
+                  .select(
+                    '''
         SELECT MAX(COALESCE((SELECT seq+count-1 FROM blocks
           WHERE uid=? AND period=? ORDER BY seq DESC LIMIT 1),0),
           COALESCE((SELECT MAX(seq) FROM events WHERE uid=? AND period=?),0)) AS last
-      ''', [uid, period, uid, period]).single['last'] as int;
+      ''',
+                    [uid, period, uid, period],
+                  )
+                  .single['last']
+              as int;
       final insert = _db.prepare('INSERT INTO events VALUES (?,?,?,?,?)');
       try {
         for (final aid in aids) {
@@ -125,7 +161,10 @@ final class RecommendHistoryDb {
         insert.close();
       }
       while (true) {
-        final rows = _db.select('SELECT seq,aid,ms FROM events WHERE uid=? AND period=? ORDER BY seq LIMIT $_blockSize', [uid, period]);
+        final rows = _db.select(
+          'SELECT seq,aid,ms FROM events WHERE uid=? AND period=? ORDER BY seq LIMIT $_blockSize',
+          [uid, period],
+        );
         if (rows.length < _blockSize) break;
         final first = rows.first['seq'] as int;
         final payload = <int>[];
@@ -133,11 +172,23 @@ final class RecommendHistoryDb {
         for (final row in rows) {
           final time = row['ms'] as int;
           final delta = time - lastMs;
-          payload..add(row['aid'] as int)..add(delta < 0 ? -2 * delta - 1 : 2 * delta);
+          payload
+            ..add(row['aid'] as int)
+            ..add(delta < 0 ? -2 * delta - 1 : 2 * delta);
           lastMs = time;
         }
-        _db.execute('INSERT INTO blocks VALUES (?,?,?,?,?)', [uid, period, first, rows.length, _pack(payload)]);
-        _db.execute('DELETE FROM events WHERE uid=? AND period=? AND seq<=?', [uid, period, rows.last['seq']]);
+        _db.execute('INSERT INTO blocks VALUES (?,?,?,?,?)', [
+          uid,
+          period,
+          first,
+          rows.length,
+          _pack(payload),
+        ]);
+        _db.execute('DELETE FROM events WHERE uid=? AND period=? AND seq<=?', [
+          uid,
+          period,
+          rows.last['seq'],
+        ]);
       }
     });
   }
@@ -145,7 +196,10 @@ final class RecommendHistoryDb {
   Iterable<(int aid, int ms)> events(int uid, int period) sync* {
     var after = 0;
     while (true) {
-      final rows = _db.select('SELECT seq,payload FROM blocks WHERE uid=? AND period=? AND seq>? ORDER BY seq LIMIT 1', [uid, period, after]);
+      final rows = _db.select(
+        'SELECT seq,payload FROM blocks WHERE uid=? AND period=? AND seq>? ORDER BY seq LIMIT 1',
+        [uid, period, after],
+      );
       if (rows.isEmpty) break;
       final row = rows.single;
       after = row['seq'] as int;
@@ -159,17 +213,25 @@ final class RecommendHistoryDb {
         yield (aid, ms);
       }
     }
-    for (final row in _db.select('SELECT aid,ms FROM events WHERE uid=? AND period=? ORDER BY seq', [uid, period])) {
+    for (final row in _db.select(
+      'SELECT aid,ms FROM events WHERE uid=? AND period=? ORDER BY seq',
+      [uid, period],
+    )) {
       yield (row['aid'] as int, row['ms'] as int);
     }
   }
 
   ({int shown, int blocked}) stats(int uid, int period) {
-    final row = _db.select('''
+    final row = _db
+        .select(
+          '''
       SELECT COALESCE((SELECT SUM(count) FROM shown WHERE uid=? AND period=?),0) AS shown,
         COALESCE((SELECT SUM(count) FROM blocks WHERE uid=? AND period=?),0) +
         (SELECT COUNT(*) FROM events WHERE uid=? AND period=?) AS blocked
-    ''', [uid, period, uid, period, uid, period]).single;
+    ''',
+          [uid, period, uid, period, uid, period],
+        )
+        .single;
     return (shown: row['shown'] as int, blocked: row['blocked'] as int);
   }
 
@@ -192,7 +254,8 @@ final class RecommendHistoryDb {
     final raw = bytes.takeBytes();
     if (raw.length >= 32) {
       final compressed = zlib.encode(raw);
-      if (compressed.length < raw.length) return Uint8List.fromList([1, ...compressed]);
+      if (compressed.length < raw.length)
+        return Uint8List.fromList([1, ...compressed]);
     }
     return Uint8List.fromList([0, ...raw]);
   }

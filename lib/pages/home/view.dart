@@ -268,7 +268,7 @@ Widget msgBadge(MainController mainController) {
         tooltip: '消息',
         onPressed: () {
           mainController
-            ..msgUnReadCount.value = ''
+            ..clearUnread()
             ..lastCheckUnreadAt = DateTime.now().millisecondsSinceEpoch;
           Get.toNamed('/whisper');
         },

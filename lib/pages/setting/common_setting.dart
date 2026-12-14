@@ -1,3 +1,4 @@
+import 'package:PiliPlus/pages/setting/pages/ai_filter_settings.dart';
 import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/pages/recommend_history_tile.dart';
@@ -58,8 +59,11 @@ class _CommonSettingState extends State<CommonSetting> {
           right: showAppBar ? padding.right : 0,
           bottom: padding.bottom + 100,
         ),
-        itemCount: settings.length + (widget.settingType == .recommendSetting ? 1 : 0),
-        itemBuilder: (context, index) => index == settings.length
+        itemCount:
+            settings.length + (widget.settingType == .recommendSetting ? 2 : 0),
+        itemBuilder: (context, index) => index == settings.length + 1
+            ? const AiFilterSettings()
+            : index == settings.length
             ? const RecommendHistoryTile()
             : settings[index].widget,
       ),

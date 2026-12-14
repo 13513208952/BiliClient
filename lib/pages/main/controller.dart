@@ -1,3 +1,4 @@
+import 'package:PiliPlus/services/message_policy.dart';
 import 'dart:async';
 
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
@@ -110,6 +111,7 @@ class MainController extends GetxController
     int count = 0;
     final remainTypes = Set<MsgUnReadType>.from(msgUnReadTypes)
       ..remove(MsgUnReadType.pm);
+    if (MessagePolicy.muteLikes) remainTypes.remove(MsgUnReadType.like);
     if (remainTypes.isNotEmpty) {
       final res = await MsgHttp.msgFeedUnread();
       if (res case Success(:final response)) {
@@ -136,7 +138,18 @@ class MainController extends GetxController
     return count;
   }
 
+  int _unreadGeneration = 0;
+  void clearUnread() {
+    _unreadGeneration++;
+    msgUnReadCount.value = '';
+  }
+
   Future<void> queryUnreadMsg([bool isChangeType = false]) async {
+    final generation = ++_unreadGeneration;
+    if (!MessagePolicy.enabled) {
+      msgUnReadCount.value = '';
+      return;
+    }
     if (!accountService.isLogin.value ||
         !hasHome ||
         msgUnReadTypes.isEmpty ||
@@ -145,8 +158,20 @@ class MainController extends GetxController
       return;
     }
 
+    final allowed = await MessagePolicy.allowsBadges();
+    if (isClosed || generation != _unreadGeneration) return;
+    if (!allowed) {
+      msgUnReadCount.value = '';
+      return;
+    }
     final res = await Future.wait([_msgUnread(), _msgFeedUnread()]);
 
+    if (isClosed ||
+        generation != _unreadGeneration ||
+        !MessagePolicy.enabled ||
+        !accountService.isLogin.value ||
+        msgBadgeMode == DynamicBadgeMode.hidden)
+      return;
     final count = res.sum;
 
     final countStr = count == 0
@@ -277,7 +302,10 @@ class MainController extends GetxController
   }
 
   @override
-  void onChangeAccount(bool isLogin) {}
+  void onChangeAccount(bool isLogin) {
+    clearUnread();
+    if (isLogin) queryUnreadMsg();
+  }
 
   @override
   void onClose() {

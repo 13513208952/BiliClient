@@ -30,6 +30,7 @@ class VideoPopupMenu extends StatelessWidget {
   final VoidCallback? onRemove;
   final VoidCallback? onNostalgiaBlock;
   final VoidCallback? onNostalgiaDislike;
+  final VoidCallback? onAiTitleBlock;
 
   const VideoPopupMenu({
     super.key,
@@ -38,6 +39,7 @@ class VideoPopupMenu extends StatelessWidget {
     this.onRemove,
     this.onNostalgiaBlock,
     this.onNostalgiaDislike,
+    this.onAiTitleBlock,
     this.menuItemHeight = 45,
   });
 
@@ -94,7 +96,8 @@ class VideoPopupMenu extends StatelessWidget {
                       },
                     ),
                 ],
-                if (onNostalgiaDislike == null && videoItem is! SpaceArchiveItem) ...[
+                if (onNostalgiaDislike == null &&
+                    videoItem is! SpaceArchiveItem) ...[
                   _VideoCustomAction(
                     '访问：${videoItem.owner.name}',
                     const Icon(MdiIcons.accountCircleOutline, size: 16),
@@ -118,9 +121,7 @@ class VideoPopupMenu extends StatelessWidget {
                           return;
                         }
                         if (tp.dislikeReasons == null && tp.feedbacks == null) {
-                          SmartDialog.showToast(
-                            "未能获取dislikeReasons或feedbacks",
-                          );
+                          SmartDialog.showToast("未能获取dislikeReasons或feedbacks");
                           return;
                         }
                         Widget actionButton(Reason? r, Reason? f) {
@@ -137,9 +138,7 @@ class VideoPopupMenu extends StatelessWidget {
                               );
                               SmartDialog.dismiss();
                               if (res.isSuccess) {
-                                SmartDialog.showToast(
-                                  r?.toast ?? f!.toast!,
-                                );
+                                SmartDialog.showToast(r?.toast ?? f!.toast!);
                                 onRemove?.call();
                               } else {
                                 res.toast();
@@ -181,9 +180,7 @@ class VideoPopupMenu extends StatelessWidget {
                                 Center(
                                   child: FilledButton.tonal(
                                     onPressed: () async {
-                                      SmartDialog.showLoading(
-                                        msg: '正在提交',
-                                      );
+                                      SmartDialog.showLoading(msg: '正在提交');
                                       final res =
                                           await VideoHttp.feedDislikeCancel(
                                             id: item.param!,
@@ -309,6 +306,12 @@ class VideoPopupMenu extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (onAiTitleBlock case final blockTitle?)
+                  _VideoCustomAction(
+                    '标题屏蔽词',
+                    const Icon(Icons.filter_alt_outlined, size: 16),
+                    blockTitle,
+                  ),
                 if (onNostalgiaDislike case final action?)
                   _VideoCustomAction(
                     '不感兴趣',
@@ -322,13 +325,13 @@ class VideoPopupMenu extends StatelessWidget {
                     action,
                   ),
                 if (onNostalgiaDislike == null)
-                _VideoCustomAction(
-                  "${MineController.anonymity.value ? '退出' : '进入'}无痕模式",
-                  MineController.anonymity.value
-                      ? const Icon(MdiIcons.incognitoOff, size: 16)
-                      : const Icon(MdiIcons.incognito, size: 16),
-                  MineController.onChangeAnonymity,
-                ),
+                  _VideoCustomAction(
+                    "${MineController.anonymity.value ? '退出' : '进入'}无痕模式",
+                    MineController.anonymity.value
+                        ? const Icon(MdiIcons.incognitoOff, size: 16)
+                        : const Icon(MdiIcons.incognito, size: 16),
+                    MineController.onChangeAnonymity,
+                  ),
               ]
               .map(
                 (e) => PopupMenuItem(

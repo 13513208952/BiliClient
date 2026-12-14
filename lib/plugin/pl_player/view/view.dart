@@ -18,9 +18,6 @@ import 'package:PiliPlus/common/widgets/player_bar.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
-import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
-import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
-import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/video/video_quality.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
@@ -33,7 +30,7 @@ import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart'
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/post_panel/popup_menu_text.dart';
-import 'package:PiliPlus/pages/video/post_panel/view.dart';
+import 'package:PiliPlus/pages/video/post_panel/clip_range.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/bottom_control_type.dart';
@@ -1739,7 +1736,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                           thumbRadius: 2.5,
                         ),
                       ),
-                      if (plPlayerController.enableBlock &&
+                      if (plPlayerController.enablePgcSkip &&
                           videoDetailController.segmentProgressList.isNotEmpty)
                         Positioned(
                           left: 0,
@@ -2071,11 +2068,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     final currentPos = ctr.positionInMilliseconds / 1000.0;
     final duration = ctr.durationInMilliseconds / 1000.0;
     final segment = Pair(first: currentPos, second: currentPos);
-    final model = PostSegmentModel(
-      segment: segment,
-      category: SegmentType.sponsor,
-      actionType: ActionType.skip,
-    );
     final isPlay = ctr.playerStatus.isPlaying;
     if (isPlay) ctr.pause();
 
@@ -2090,9 +2082,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
               spacing: 12,
               mainAxisSize: MainAxisSize.min,
               children: [
-                PostPanel.segmentWidget(
+                ClipRange.segmentWidget(
                   theme,
-                  item: model,
+                  item: segment,
                   currentPos: () => currentPos,
                   videoDuration: duration,
                 ),

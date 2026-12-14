@@ -3,7 +3,6 @@ import 'dart:math' show min;
 import 'dart:ui';
 
 import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
     show PlaylistSource;
@@ -14,10 +13,7 @@ import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
-import 'package:PiliPlus/models/common/sponsor_block/action_type.dart';
-import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
-import 'package:PiliPlus/models/common/sponsor_block/segment_model.dart';
-import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
+import 'package:PiliPlus/models/video/play/pgc_clip.dart';
 import 'package:PiliPlus/models/common/video/audio_quality.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
@@ -35,13 +31,12 @@ import 'package:PiliPlus/models_new/video/video_stein_edgeinfo/data.dart';
 import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
-import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
+import 'package:PiliPlus/pages/video/pgc_skip_mixin.dart';
 import 'package:PiliPlus/pages/video/download_panel/view.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/medialist/view.dart';
 import 'package:PiliPlus/pages/video/note/view.dart';
-import 'package:PiliPlus/pages/video/post_panel/view.dart';
 import 'package:PiliPlus/pages/video/send_danmaku/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
@@ -89,7 +84,6 @@ class VideoDetailController extends GetxController
 
   // 视频类型 默认投稿视频
   late final VideoType videoType;
-  @override
   late final isUgc = videoType == VideoType.ugc;
   VideoType? _actualVideoType;
 
@@ -484,8 +478,6 @@ class VideoDetailController extends GetxController
       (!horizontalScreen && !isPortrait) || plPlayerController.isDesktopPip;
 
   @override
-  late final RxString videoLabel = ''.obs;
-  @override
   int? get timeLength => data.timeLength;
   @override
   BlockConfigMixin get blockConfig => plPlayerController;
@@ -704,7 +696,7 @@ class VideoDetailController extends GetxController
 
     if (isClosed) return;
 
-    if (plPlayerController.enableBlock) {
+    if (plPlayerController.enablePgcSkip) {
       initSkip();
     }
 
@@ -745,9 +737,6 @@ class VideoDetailController extends GetxController
       return;
     }
     isQuerying = true;
-    if (plPlayerController.enableSponsorBlock && isBlock && !fromReset) {
-      querySponsorBlock(bvid: bvid, cid: cid.value);
-    }
     if (plPlayerController.cacheVideoQa == null) {
       final isWiFi = await ConnectivityUtils.isWiFi;
       plPlayerController
@@ -790,7 +779,7 @@ class VideoDetailController extends GetxController
       if (!isUgc && !fromReset && plPlayerController.enablePgcSkip) {
         if (data.clipInfoList case final clipInfoList?) {
           resetBlock();
-          handleSBData(clipInfoList);
+          handlePgcClips(clipInfoList);
         }
       }
 
@@ -921,44 +910,6 @@ class VideoDetailController extends GetxController
       result.toast();
     }
     isQuerying = false;
-  }
-
-  late final List<PostSegmentModel> postList = <PostSegmentModel>[];
-  void onBlock(BuildContext context) {
-    if (postList.isEmpty) {
-      postList.add(
-        PostSegmentModel(
-          segment: Pair(
-            first: 0,
-            second: plPlayerController.positionInMilliseconds / 1000,
-          ),
-          category: SegmentType.sponsor,
-          actionType: ActionType.skip,
-        ),
-      );
-    }
-    if (plPlayerController.isFullScreen.value || showVideoSheet) {
-      final child = PostPanel(
-        enableSlide: false,
-        videoDetailController: this,
-        plPlayerController: plPlayerController,
-      );
-      PageUtils.showVideoBottomSheet(
-        context,
-        child: plPlayerController.darkVideoPage
-            ? Theme(data: ThemeUtils.darkTheme, child: child)
-            : child,
-      );
-    } else {
-      childKey.currentState?.showBottomSheet(
-        backgroundColor: Colors.transparent,
-        constraints: const BoxConstraints(),
-        (context) => PostPanel(
-          videoDetailController: this,
-          plPlayerController: plPlayerController,
-        ),
-      );
-    }
   }
 
   RxList<Subtitle> subtitles = RxList<Subtitle>();
@@ -1216,8 +1167,7 @@ class VideoDetailController extends GetxController
       viewPointList.clear();
     }
 
-    // sponsor block
-    if (blockConfig.enableBlock) {
+    if (blockConfig.enablePgcSkip) {
       resetBlock();
     }
 
@@ -1291,7 +1241,7 @@ class VideoDetailController extends GetxController
   @pragma('vm:notify-debugger-on-exception')
   bool onSkipSegment() {
     try {
-      if (plPlayerController.enableBlock) {
+      if (plPlayerController.enablePgcSkip) {
         if (listData.lastOrNull case final SegmentModel item) {
           onSkip(item, isSeek: false);
           onRemoveItem(listData.indexOf(item), item);

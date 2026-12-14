@@ -53,7 +53,6 @@ class _WhisperPageState extends State<WhisperPage> {
                     onPressed: () => e.type.action(
                       context: context,
                       controller: _controller,
-                      item: e,
                     ),
                     icon: e.type.icon,
                   );
@@ -73,13 +72,9 @@ class _WhisperPageState extends State<WhisperPage> {
                           onTap: () => e.type.action(
                             context: context,
                             controller: _controller,
-                            item: e,
                           ),
                           child: Row(
-                            children: [
-                              e.type.icon,
-                              Text('  ${e.title}'),
-                            ],
+                            children: [e.type.icon, Text('  ${e.title}')],
                           ),
                         ),
                       )
@@ -166,30 +161,25 @@ class _WhisperPageState extends State<WhisperPage> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Obx(
-                      () {
-                        final count = _controller.unreadCounts[index];
-                        return Badge(
-                          isLabelVisible: count > 0,
-                          label: Text(" $count "),
-                          alignment: Alignment.topRight,
-                          child: CircleAvatar(
-                            radius: 22,
-                            backgroundColor: theme.colorScheme.onInverseSurface,
-                            child: Icon(
-                              item.icon,
-                              size: 20,
-                              color: theme.colorScheme.primary,
-                            ),
+                    Obx(() {
+                      final count = _controller.unreadCounts[index];
+                      return Badge(
+                        isLabelVisible: count > 0,
+                        label: Text(" $count "),
+                        alignment: Alignment.topRight,
+                        child: CircleAvatar(
+                          radius: 22,
+                          backgroundColor: theme.colorScheme.onInverseSurface,
+                          child: Icon(
+                            item.icon,
+                            size: 20,
+                            color: theme.colorScheme.primary,
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      );
+                    }),
                     const SizedBox(height: 6),
-                    Text(
-                      item.name,
-                      style: const TextStyle(fontSize: 13),
-                    ),
+                    Text(item.name, style: const TextStyle(fontSize: 13)),
                   ],
                 ),
               ),

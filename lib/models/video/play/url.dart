@@ -2,7 +2,8 @@ import 'dart:math' show max, min;
 
 import 'package:PiliPlus/models/common/video/audio_quality.dart';
 import 'package:PiliPlus/models/common/video/video_quality.dart';
-import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
+import 'package:PiliPlus/models/video/play/pgc_clip.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
@@ -56,7 +57,7 @@ class PlayUrlModel {
   int? lastPlayCid;
   String? curLanguage;
   Language? language;
-  List<SegmentItemModel>? clipInfoList;
+  List<SegmentModel>? clipInfoList;
 
   PlayUrlModel.fromJson(Map<String, dynamic> json) {
     from = json['from'];
@@ -85,24 +86,17 @@ class PlayUrlModel {
     language = json['language'] == null
         ? null
         : Language.fromJson(json['language']);
-    // debug
-    // final clipInfoList = [
-    //   {
-    //     "start": 0,
-    //     "end": 150,
-    //     "clipType": "CLIP_TYPE_OP",
-    //   },
-    //   {
-    //     "start": timeLength! ~/ 1000 - 150,
-    //     "end": timeLength! ~/ 1000,
-    //     "clipType": "CLIP_TYPE_ED",
-    //   },
-    // ];
     try {
       final List? clipInfoList = json['clip_info_list'];
       if (clipInfoList != null && clipInfoList.isNotEmpty) {
         this.clipInfoList = clipInfoList
-            .map((e) => SegmentItemModel.fromPgcJson(e, timeLength))
+            .where(
+              (e) =>
+                  e['clipType'] == 'CLIP_TYPE_OP' ||
+                  e['clipType'] == 'CLIP_TYPE_ED',
+            )
+            .map((e) => SegmentModel.fromPgcJson(e, Pref.pgcSkipType))
+            .where((e) => e.segment.$1 < e.segment.$2)
             .toList();
       }
     } catch (_) {
@@ -112,10 +106,7 @@ class PlayUrlModel {
 }
 
 class Language {
-  Language({
-    this.support,
-    this.items,
-  });
+  Language({this.support, this.items});
 
   bool? support;
   List<LanguageItem>? items;
@@ -135,11 +126,7 @@ class Language {
 }
 
 class LanguageItem {
-  LanguageItem({
-    this.lang,
-    this.title,
-    this.subtitleLang,
-  });
+  LanguageItem({this.lang, this.title, this.subtitleLang});
 
   String? lang;
   String? title;
@@ -155,12 +142,7 @@ class LanguageItem {
 }
 
 class Dash {
-  Dash({
-    this.duration,
-    this.minBufferTime,
-    this.video,
-    this.audio,
-  });
+  Dash({this.duration, this.minBufferTime, this.video, this.audio});
 
   int? duration;
   double? minBufferTime;

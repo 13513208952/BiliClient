@@ -4,7 +4,7 @@ import 'package:PiliPlus/grpc/bilibili/app/im/v1.pb.dart'
     show SelectItem, Setting, SettingSwitch;
 import 'package:flutter/material.dart';
 
-class ImSettingsItem extends StatelessWidget {
+class ImSettingsItem extends StatefulWidget {
   const ImSettingsItem({
     super.key,
     required this.item,
@@ -17,7 +17,16 @@ class ImSettingsItem extends StatelessWidget {
   final VoidCallback onRedirect;
 
   @override
+  State<ImSettingsItem> createState() => _ImSettingsItemState();
+}
+
+class _ImSettingsItemState extends State<ImSettingsItem> {
+  bool _saving = false;
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final onSet = widget.onSet;
+    final onRedirect = widget.onRedirect;
     void rebuild() {
       if (context.mounted) {
         (context as Element).markNeedsBuild();
@@ -31,21 +40,25 @@ class ImSettingsItem extends StatelessWidget {
 
     if (item.hasSwitch_1()) {
       Future<void> onChanged() async {
-        item.switch_1.switchOn = !item.switch_1.switchOn;
+        if (_saving) return;
+        _saving = true;
+        final previous = item.switch_1.switchOn;
+        item.switch_1.switchOn = !previous;
         rebuild();
-        if (!await onSet()) {
-          item.switch_1.switchOn = !item.switch_1.switchOn;
+        var saved = false;
+        try {
+          saved = await onSet();
+        } finally {
+          if (!saved) item.switch_1.switchOn = previous;
+          _saving = false;
           rebuild();
         }
       }
 
       return ListTile(
         dense: true,
-        onTap: onChanged,
-        title: Text(
-          item.switch_1.title,
-          style: titleStyle,
-        ),
+        onTap: _saving ? null : onChanged,
+        title: Text(item.switch_1.title, style: titleStyle),
         subtitle: item.switch_1.hasSubtitle()
             ? Text(item.switch_1.subtitle, style: subtitleStyle)
             : null,
@@ -54,7 +67,7 @@ class ImSettingsItem extends StatelessWidget {
           scale: 0.8,
           child: Switch(
             value: item.switch_1.switchOn,
-            onChanged: (value) => onChanged(),
+            onChanged: _saving ? null : (value) => onChanged(),
           ),
         ),
       );
@@ -83,10 +96,7 @@ class ImSettingsItem extends StatelessWidget {
       return ListTile(
         dense: true,
         onTap: onRedirect,
-        title: Text(
-          item.redirect.title,
-          style: titleStyle,
-        ),
+        title: Text(item.redirect.title, style: titleStyle),
         subtitle: item.redirect.hasSubtitle()
             ? Text(item.redirect.subtitle, style: subtitleStyle)
             : null,
@@ -99,10 +109,7 @@ class ImSettingsItem extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: outline),
               )
             else if (sw1tch != null)
-              Text(
-                sw1tch.title,
-                style: TextStyle(fontSize: 13, color: outline),
-              )
+              Text(sw1tch.title, style: TextStyle(fontSize: 13, color: outline))
             else if (item.redirect.hasSelectedSummary())
               Text(
                 item.redirect.selectedSummary,
@@ -124,43 +131,42 @@ class ImSettingsItem extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: List.generate(
-          max(0, item.select.item.length * 2 - 1),
-          (index) {
-            if (index.isOdd) {
-              return divider;
-            }
-            final e = item.select.item[index ~/ 2];
-            if (e.selected) {
-              selected ??= e.text;
-            }
-            return ListTile(
-              dense: true,
-              onTap: () async {
-                if (!e.selected) {
-                  for (final i in item.select.item) {
-                    i.selected = false;
-                  }
-                  e.selected = true;
-                  rebuild();
-
-                  if (await onSet()) {
-                    selected = e.text;
-                  } else {
-                    for (final i in item.select.item) {
-                      i.selected = i.text == selected;
-                    }
-                    rebuild();
-                  }
+        children: List.generate(max(0, item.select.item.length * 2 - 1), (
+          index,
+        ) {
+          if (index.isOdd) {
+            return divider;
+          }
+          final e = item.select.item[index ~/ 2];
+          if (e.selected) {
+            selected ??= e.text;
+          }
+          return ListTile(
+            dense: true,
+            onTap: () async {
+              if (!e.selected) {
+                for (final i in item.select.item) {
+                  i.selected = false;
                 }
-              },
-              title: Text(e.text, style: titleStyle),
-              trailing: e.selected
-                  ? Icon(size: 20, Icons.check, color: colorScheme.primary)
-                  : null,
-            );
-          },
-        ),
+                e.selected = true;
+                rebuild();
+
+                if (await onSet()) {
+                  selected = e.text;
+                } else {
+                  for (final i in item.select.item) {
+                    i.selected = i.text == selected;
+                  }
+                  rebuild();
+                }
+              }
+            },
+            title: Text(e.text, style: titleStyle),
+            trailing: e.selected
+                ? Icon(size: 20, Icons.check, color: colorScheme.primary)
+                : null,
+          );
+        }),
       );
     }
 

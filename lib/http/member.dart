@@ -104,11 +104,7 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.seasonSeries,
-      queryParameters: {
-        'mid': mid,
-        'page_num': pn,
-        'page_size': 10,
-      },
+      queryParameters: {'mid': mid, 'page_num': pn, 'page_size': 10},
     );
     if (res.data['code'] == 0) {
       return Success(
@@ -299,6 +295,19 @@ abstract final class MemberHttp {
     required int mid,
     String token = '',
   }) async {
+    final res = await profileResponse(mid: mid, token: token);
+    if (res.data['code'] == 0) {
+      return Success(MemberInfoModel.fromJson(res.data['data']));
+    } else {
+      return Error(res.data['message']);
+    }
+  }
+
+  static Future<Response> profileResponse({
+    required int mid,
+    String token = '',
+    CancelToken? cancelToken,
+  }) async {
     String dmImgStr = Utils.base64EncodeRandomString(16, 64);
     String dmCoverImgStr = Utils.base64EncodeRandomString(32, 128);
     final params = await WbiSign.makSign({
@@ -311,10 +320,14 @@ abstract final class MemberHttp {
       'dm_cover_img_str': dmCoverImgStr,
       'dm_img_inter': '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
     });
-    final res = await Request().get(
+    return Request().get(
       Api.memberInfo,
       queryParameters: params,
+      cancelToken: cancelToken,
       options: Options(
+        extra: cancelToken == null
+            ? null
+            : {AccountManager.skipErrorToastKey: true},
         headers: {
           'origin': 'https://space.bilibili.com',
           'referer': 'https://space.bilibili.com/$mid/dynamic',
@@ -322,11 +335,6 @@ abstract final class MemberHttp {
         },
       ),
     );
-    if (res.data['code'] == 0) {
-      return Success(MemberInfoModel.fromJson(res.data['data']));
-    } else {
-      return Error(res.data['message']);
-    }
   }
 
   static Future<LoadingState<Map>> memberStat({int? mid}) async {
@@ -346,10 +354,7 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.memberCardInfo,
-      queryParameters: {
-        'mid': mid,
-        'photo': false,
-      },
+      queryParameters: {'mid': mid, 'photo': false},
     );
     if (res.data['code'] == 0) {
       return Success(MemberCardInfoData.fromJson(res.data['data']));
@@ -538,10 +543,7 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().post(
       isAdd ? Api.addSpecial : Api.delSpecial,
-      data: {
-        'fid': fid,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'fid': fid, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
@@ -583,12 +585,7 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.followUpGroup,
-      queryParameters: {
-        'mid': mid,
-        'tagid': tagid,
-        'pn': pn,
-        'ps': ps,
-      },
+      queryParameters: {'mid': mid, 'tagid': tagid, 'pn': pn, 'ps': ps},
     );
     if (res.data['code'] == 0) {
       return Success(
@@ -612,10 +609,7 @@ abstract final class MemberHttp {
         'x-bili-device-req-json':
             '{"platform":"web","device":"pc","spmid":"333.1387"}',
       },
-      data: {
-        'tag': tagName,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'tag': tagName, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
@@ -635,11 +629,7 @@ abstract final class MemberHttp {
         'x-bili-device-req-json':
             '{"platform":"web","device":"pc","spmid":"333.1387"}',
       },
-      data: {
-        'tagid': tagid,
-        'name': name,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'tagid': tagid, 'name': name, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
@@ -656,10 +646,7 @@ abstract final class MemberHttp {
         'x-bili-device-req-json':
             '{"platform":"web","device":"pc","spmid":"333.1387"}',
       },
-      data: {
-        'tagid': tagid,
-        'csrf': Accounts.main.csrf,
-      },
+      data: {'tagid': tagid, 'csrf': Accounts.main.csrf},
       options: Options(contentType: Headers.formUrlEncodedContentType),
     );
     if (res.data['code'] == 0) {
@@ -782,11 +769,7 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.coinArc,
-      queryParameters: {
-        'pn': page,
-        'ps': 20,
-        'vmid': mid,
-      },
+      queryParameters: {'pn': page, 'ps': 20, 'vmid': mid},
     );
     if (res.data['code'] == 0) {
       return Success(CoinLikeArcData.fromJson(res.data['data']));
@@ -801,11 +784,7 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.likeArc,
-      queryParameters: {
-        'pn': page,
-        'ps': 20,
-        'vmid': mid,
-      },
+      queryParameters: {'pn': page, 'ps': 20, 'vmid': mid},
     );
     if (res.data['code'] == 0) {
       return Success(CoinLikeArcData.fromJson(res.data['data']));
@@ -850,11 +829,7 @@ abstract final class MemberHttp {
   }) async {
     final res = await Request().get(
       Api.memberGuard,
-      queryParameters: {
-        'page': page,
-        'page_size': 20,
-        'ruid': ruid,
-      },
+      queryParameters: {'page': page, 'page_size': 20, 'ruid': ruid},
     );
     if (res.data['code'] == 0) {
       return Success(MemberGuardData.fromJson(res.data['data']));

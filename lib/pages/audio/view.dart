@@ -8,7 +8,6 @@ import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_viewer/hero.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/audio_video_progress_bar.dart';
-import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/scroll_physics.dart'
     show platformClampingPhysics;
 import 'package:PiliPlus/common/widgets/selection_text.dart';
@@ -41,7 +40,6 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart' hide DraggableScrollableSheet;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 class AudioPage extends StatefulWidget {
   const AudioPage({super.key});
@@ -100,17 +98,6 @@ class _AudioPageState extends State<AudioPage> {
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
         actions: [
-          if (_controller.isUgc && _controller.enableSponsorBlock)
-            Obx(() {
-              if (_controller.segmentProgressList.isNotEmpty) {
-                return IconButton(
-                  tooltip: '片段信息',
-                  onPressed: _controller.showSBDetail,
-                  icon: const Icon(MdiIcons.advertisements, size: 22),
-                );
-              }
-              return const SizedBox.shrink();
-            }),
           Builder(
             builder: (context) {
               return PopupMenuButton<ListOrder>(
@@ -795,29 +782,6 @@ class _AudioPageState extends State<AudioPage> {
         onSeek: _onSeek,
       ),
     );
-    if (_controller.isUgc && _controller.enableSponsorBlock) {
-      child = Stack(
-        children: [
-          child,
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 3.5,
-            child: Obx(
-              () {
-                if (_controller.segmentProgressList.isNotEmpty) {
-                  return SegmentProgressBar(
-                    height: 5,
-                    segments: _controller.segmentProgressList,
-                  );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-        ],
-      );
-    }
     if (kDebugMode || PlatformUtils.isDesktop) {
       child = Row(
         spacing: 10,

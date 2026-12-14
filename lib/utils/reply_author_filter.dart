@@ -94,7 +94,7 @@ abstract final class ReplyAuthorFilter {
 
   static bool matchesRegistrationYear(ReplyInfo reply) {
     if (!hasRegistrationYearFilter) return false;
-    final year = _years[_authorId(reply)]?.year;
+    final year = _years[authorId(reply)]?.year;
     return year != null &&
         year >= firstRegistrationYear &&
         _registrationYears.contains(year);
@@ -111,7 +111,26 @@ abstract final class ReplyAuthorFilter {
     return matchesRegistrationYear(reply);
   }
 
-  static int _authorId(ReplyInfo reply) {
+  static bool get hasAuthorFilter =>
+      hasNameOrLevelFilter || hasRegistrationYearFilter;
+  static bool quickMatch(ReplyInfo reply) {
+    final member = reply.member;
+    final basic = reply.memberV2.basic;
+    final name = member.name.isNotEmpty ? member.name : basic.name;
+    final level = (member.hasLevel() ? member.level : basic.level).toInt();
+    return quickRule(name, level, _years[authorId(reply)]?.year);
+  }
+
+  static bool quickRule(String name, int level, int? year) =>
+      name.contains('鱼') ||
+      level == 1 ||
+      level == 2 ||
+      (year != null && year >= 2026);
+  static bool hideDuringCheck(ReplyInfo reply, {required bool? marked}) =>
+      marked == true ||
+      matchesCachedAuthor(reply) ||
+      ((marked == null || hasAuthorFilter) && quickMatch(reply));
+  static int authorId(ReplyInfo reply) {
     final mid = reply.mid.toInt();
     if (mid > 0) return mid;
     final memberMid = reply.member.mid.toInt();
@@ -119,10 +138,13 @@ abstract final class ReplyAuthorFilter {
   }
 
   // There is no registration date in ReplyInfo/Member/MemberV2.Basic.
-  // Query only when the year filter is enabled, sharing a small global budget
+  // Preview and explicit year filters share a small global budget
   // between pages and keeping both successful and unavailable results cached.
-  static Future<void>? prepareRegistrationYears(Iterable<ReplyInfo> roots) {
-    if (!hasRegistrationYearFilter) return null;
+  static Future<void>? prepareRegistrationYears(
+    Iterable<ReplyInfo> roots, {
+    bool preview = false,
+  }) {
+    if (!preview && !hasRegistrationYearFilter) return null;
 
     final pending = <Future<void>>{};
     final now = _clock.elapsedMilliseconds;
@@ -133,10 +155,11 @@ abstract final class ReplyAuthorFilter {
 
     void visit(Iterable<ReplyInfo> replies) {
       for (final reply in replies) {
-        final mid = _authorId(reply);
+        final mid = authorId(reply);
         if (mid > 0) {
           final cached = _years.remove(mid);
-          if (cached != null && (cached.year != null || cached.expiresAt > now)) {
+          if (cached != null &&
+              (cached.year != null || cached.expiresAt > now)) {
             _years[mid] = cached;
           } else if (_inFlight[mid] case final lookup?) {
             pending.add(lookup);
@@ -147,12 +170,14 @@ abstract final class ReplyAuthorFilter {
             pending.add(_inFlight[mid] = _lookupYear(mid));
           }
         }
-        if (reply.replies.isNotEmpty) visit(reply.replies);
+        if (!preview && reply.replies.isNotEmpty) visit(reply.replies);
       }
     }
 
     visit(roots);
-    return pending.isEmpty ? null : Future.wait<void>(pending).then<void>((_) {});
+    return pending.isEmpty
+        ? null
+        : Future.wait<void>(pending).then<void>((_) {});
   }
 
   static Future<void> _lookupYear(int mid) async {
@@ -196,6 +221,7 @@ abstract final class ReplyAuthorFilter {
   }
 
   static void _pauseLookups() {
-    _nextLookupAt = _clock.elapsedMilliseconds + _failureCooldown.inMilliseconds;
+    _nextLookupAt =
+        _clock.elapsedMilliseconds + _failureCooldown.inMilliseconds;
   }
 }

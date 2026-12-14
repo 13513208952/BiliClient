@@ -2,7 +2,6 @@ import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/animated_height.dart';
-import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/expandable.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
@@ -12,7 +11,6 @@ import 'package:PiliPlus/common/widgets/scroll_physics.dart'
 import 'package:PiliPlus/common/widgets/selection_text.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/common/widgets/translucent_column.dart';
-import 'package:PiliPlus/http/sponsor_block.dart';
 import 'package:PiliPlus/models_new/video/video_ai_conclusion/model_result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
 import 'package:PiliPlus/models_new/video/video_detail/desc_v2.dart';
@@ -328,98 +326,37 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     bool isExpand = false,
     bool isSelectable = false,
   }) {
-    Widget child() {
-      final videoLabel = videoDetailCtr.videoLabel.value;
-      final textSpan = TextSpan(
-        children: [
-          if (videoLabel.isNotEmpty) ...[
-            WidgetSpan(
-              alignment: .middle,
-              child: Container(
-                padding: const .symmetric(horizontal: 4, vertical: 2),
-                decoration: BoxDecoration(
-                  color: colorScheme.secondaryContainer,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisSize: .min,
-                  children: [
-                    Stack(
-                      clipBehavior: .none,
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(
-                          Icons.shield_outlined,
-                          size: 16,
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                        Icon(
-                          Icons.play_arrow_rounded,
-                          size: 12,
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                      ],
-                    ),
-                    Text(
-                      videoLabel,
-                      textScaler: TextScaler.noScaling,
-                      strutStyle: const StrutStyle(
-                        leading: 0,
-                        height: 1,
-                        fontSize: 13,
-                      ),
-                      style: TextStyle(
-                        height: 1,
-                        fontSize: 13,
-                        color: colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const TextSpan(text: ' '),
-          ],
-          if (videoDetail.isUpowerExclusive == true) ...[
-            _labelWidget(
-              '充电专属',
-              colorScheme.isDark
-                  ? colorScheme.error
-                  : colorScheme.errorContainer,
-              colorScheme.isDark
-                  ? colorScheme.onError
-                  : colorScheme.onErrorContainer,
-            ),
-            const TextSpan(text: ' '),
-          ] else if (videoDetail.rights?.isSteinGate == 1) ...[
-            _labelWidget(
-              '互动视频',
-              colorScheme.secondaryContainer,
-              colorScheme.onSecondaryContainer,
-            ),
-            const TextSpan(text: ' '),
-          ],
-          TextSpan(text: videoDetail.title ?? ''),
+    final textSpan = TextSpan(
+      children: [
+        if (videoDetail.isUpowerExclusive == true) ...[
+          _labelWidget(
+            '充电专属',
+            colorScheme.isDark ? colorScheme.error : colorScheme.errorContainer,
+            colorScheme.isDark
+                ? colorScheme.onError
+                : colorScheme.onErrorContainer,
+          ),
+          const TextSpan(text: ' '),
+        ] else if (videoDetail.rights?.isSteinGate == 1) ...[
+          _labelWidget(
+            '互动视频',
+            colorScheme.secondaryContainer,
+            colorScheme.onSecondaryContainer,
+          ),
+          const TextSpan(text: ' '),
         ],
-      );
-      if (isSelectable) {
-        return SelectionText.rich(
-          textSpan,
-          style: const TextStyle(fontSize: 16),
-        );
-      }
-      return Text.rich(
-        textSpan,
-        maxLines: isExpand ? null : 2,
-        overflow: isExpand ? null : .ellipsis,
-        style: const TextStyle(fontSize: 16),
-      );
+        TextSpan(text: videoDetail.title ?? ''),
+      ],
+    );
+    if (isSelectable) {
+      return SelectionText.rich(textSpan, style: const TextStyle(fontSize: 16));
     }
-
-    if (videoDetailCtr.plPlayerController.enableSponsorBlock) {
-      return Obx(child);
-    }
-    return child();
+    return Text.rich(
+      textSpan,
+      maxLines: isExpand ? null : 2,
+      overflow: isExpand ? null : .ellipsis,
+      style: const TextStyle(fontSize: 16),
+    );
   }
 
   Widget followButton(BuildContext context) {
@@ -538,11 +475,6 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
     caseSensitive: false,
   );
 
-  static final youtubeRegExp = RegExp(
-    r'(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([a-z0-9_\-]{11})',
-    caseSensitive: false,
-  );
-
   TextSpan buildDesc(List<DescV2> descV2) {
     // type
     // 1 普通文本
@@ -562,57 +494,7 @@ class _UgcIntroPanelState extends State<UgcIntroPanel> {
                     text: matchStr,
                     style: TextStyle(color: colorScheme.primary),
                     recognizer: NoDeadlineTapGestureRecognizer()
-                      ..onTap = () async {
-                        if (videoDetailCtr
-                            .plPlayerController
-                            .enableSponsorBlock) {
-                          final duration =
-                              videoDetailCtr.data.timeLength ??
-                              videoDetailCtr
-                                  .plPlayerController
-                                  .durationInMilliseconds;
-                          if (duration > 0) {
-                            final ytbId = youtubeRegExp
-                                .firstMatch(matchStr)
-                                ?.group(1);
-                            if (ytbId != null) {
-                              final bvid = videoDetailCtr.bvid;
-                              final cid = videoDetailCtr.cid.value;
-
-                              SmartDialog.showLoading();
-                              final hasPortVideo =
-                                  (await SponsorBlock.getPortVideo(
-                                    bvid: bvid,
-                                    cid: cid,
-                                  )).dataOrNull ==
-                                  ytbId;
-                              SmartDialog.dismiss();
-
-                              if (!mounted) return;
-                              final confirmed = await showConfirmDialog(
-                                context: context,
-                                title: const Text('空降助手：搬运视频同步'),
-                                content: Text(
-                                  '${hasPortVideo ? "" : "是否将"}该视频${hasPortVideo ? "已" : ""}绑定到此YouTube视频($ytbId)',
-                                ),
-                              );
-                              if (!hasPortVideo && confirmed) {
-                                final res = await SponsorBlock.postPortVideo(
-                                  bvid: bvid,
-                                  cid: cid,
-                                  ytbId: ytbId,
-                                  videoDuration: (duration / 1000).round(),
-                                );
-                                SmartDialog.showToast(
-                                  '提交搬运视频${res.isSuccess ? "成功" : "失败: $res"}',
-                                );
-                                return;
-                              }
-                            }
-                          }
-                        }
-                        PageUtils.handleWebview(matchStr);
-                      },
+                      ..onTap = () => PageUtils.handleWebview(matchStr),
                   ),
                 );
               } else if (matchStrLowerCase.startsWith('av')) {

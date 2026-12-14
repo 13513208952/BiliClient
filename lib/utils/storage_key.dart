@@ -66,6 +66,11 @@ abstract final class SettingBoxKey {
       enableSystemProxy = 'enableSystemProxy',
       enableAi = 'enableAi',
       disableLikeMsg = 'disableLikeMsg',
+      muteLikeNotifications = 'muteLikeNotifications',
+      antiAiComments = 'antiAiComments',
+      blockAiAccounts = 'blockAiAccounts',
+      blockAiContent = 'blockAiContent',
+      aiFatigue = 'aiFatigue',
       defaultHomePage = 'defaultHomePage',
       previewQuality = 'previewQuality',
       checkDynamic = 'checkDynamic',
@@ -178,15 +183,6 @@ abstract final class SettingBoxKey {
   // 怀旧推荐开关，以及 av_list.txt 中下一次要消耗的下标。
   static const String nostalgiaEnabled = 'nostalgiaEnabled',
       nostalgiaCursor = 'nostalgiaCursor';
-
-  static const String enableSponsorBlock = 'enableSponsorBlock',
-      blockSettings = 'blockSettings',
-      blockLimit = 'blockLimit',
-      blockColor = 'blockColor',
-      blockUserID = 'blockUserID',
-      blockToast = 'blockToast',
-      blockServer = 'blockServer',
-      blockTrack = 'blockTrack';
 
   static const String enableShowDanmaku = 'enableShowDanmaku',
       enableShowLiveDanmaku = 'enableShowLiveDanmaku',

@@ -1789,21 +1789,6 @@ class HeaderControlState extends State<HeaderControl>
                     ),
                   ),
                 ],
-                if (plPlayerController.enableSponsorBlock)
-                  SizedBox(
-                    width: btnWidth,
-                    height: btnHeight,
-                    child: IconButton(
-                      tooltip: '提交片段',
-                      style: btnStyle,
-                      onPressed: () => videoDetailCtr.onBlock(context),
-                      icon: const Icon(
-                        CustomIcons.shield_play_arrow,
-                        size: 20,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
                 Obx(
                   () => videoDetailCtr.segmentProgressList.isNotEmpty
                       ? SizedBox(
@@ -1812,7 +1797,7 @@ class HeaderControlState extends State<HeaderControl>
                           child: IconButton(
                             tooltip: '片段信息',
                             style: btnStyle,
-                            onPressed: videoDetailCtr.showSBDetail,
+                            onPressed: videoDetailCtr.showClipDetail,
                             icon: const Icon(
                               MdiIcons.advertisements,
                               size: 19,

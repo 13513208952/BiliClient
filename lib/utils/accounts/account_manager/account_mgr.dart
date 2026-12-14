@@ -11,7 +11,6 @@ import 'package:PiliPlus/utils/accounts/api_type.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -24,8 +23,6 @@ class AccountManager extends Interceptor {
   static const skipErrorToastKey = 'skipErrorToast';
 
   AccountManager();
-
-  String blockServer = Pref.blockServer;
 
   static String getCookies(List<Cookie> cookies) {
     // Sort cookies by path (longer path first).
@@ -181,8 +178,7 @@ class AccountManager extends Interceptor {
     ];
     String url = err.requestOptions.uri.toString();
     if (kDebugMode) debugPrint('🌹🌹ApiInterceptor: $url\n$err');
-    if (skipShow.any((i) => url.contains(i)) ||
-        (url.contains('skipSegments') && err.requestOptions.method == 'GET')) {
+    if (skipShow.any((i) => url.contains(i))) {
       // skip
     } else {
       dioError(err).then((res) => SmartDialog.showToast(res + url));
@@ -225,9 +221,7 @@ class AccountManager extends Interceptor {
   }
 
   bool _skipCookie(String path) {
-    return path.startsWith(blockServer) ||
-        path.contains('hdslb.com') ||
-        path.contains('biliimg.com');
+    return path.contains('hdslb.com') || path.contains('biliimg.com');
   }
 
   Account _findAccount(String path) => ApiType.loginApi.contains(path)
