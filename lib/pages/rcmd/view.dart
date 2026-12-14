@@ -1,5 +1,4 @@
-import 'dart:async';
-
+import 'package:PiliPlus/common/widgets/video_card/exposure_card.dart';
 import 'package:PiliPlus/common/widgets/video_card/feed_grid.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
@@ -11,7 +10,6 @@ import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
-import 'package:visibility_detector/visibility_detector.dart';
 
 class RcmdPage extends StatelessWidget {
   const RcmdPage({super.key});
@@ -83,71 +81,10 @@ class RcmdPage extends StatelessWidget {
     if (!RecommendHistory.enabled || account == null) return card;
     final aid = RecommendHistory.aidOf(item);
     if (aid == null) return card;
-    return _ExposureCard(
+    return ExposureCard(
       key: ValueKey((account, aid, identityHashCode(item))),
       onExposure: () => controller.recordExposure(account, aid),
       child: card,
     );
   }
-}
-
-class _ExposureCard extends StatefulWidget {
-  const _ExposureCard({
-    required super.key,
-    required this.onExposure,
-    required this.child,
-  });
-
-  final Future<void> Function() onExposure;
-  final Widget child;
-
-  @override
-  State<_ExposureCard> createState() => _ExposureCardState();
-}
-
-class _ExposureCardState extends State<_ExposureCard> {
-  Timer? _timer;
-  bool _recorded = false;
-  bool _visible = false;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => VisibilityDetector(
-    key: widget.key!,
-    onVisibilityChanged: (info) {
-      if (!mounted || _recorded) return;
-      _visible = info.visibleFraction >= 0.5;
-      if (!_visible) {
-        _timer?.cancel();
-        _timer = null;
-        return;
-      }
-      _timer ??= Timer(const Duration(milliseconds: 300), () async {
-        VisibilityDetectorController.instance.notifyNow();
-        _timer = null;
-        if (!mounted ||
-            !_visible ||
-            ModalRoute.of(context)?.isCurrent != true ||
-            WidgetsBinding.instance.lifecycleState !=
-                AppLifecycleState.resumed) {
-          return;
-        }
-        try {
-          _recorded = true;
-          await widget.onExposure();
-        } catch (error, stack) {
-          _recorded = false;
-          FlutterError.reportError(
-            FlutterErrorDetails(exception: error, stack: stack),
-          );
-        }
-      });
-    },
-    child: widget.child,
-  );
 }

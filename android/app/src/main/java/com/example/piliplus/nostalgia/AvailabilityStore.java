@@ -148,6 +148,10 @@ final class AvailabilityStore {
         data().checkpoint(aid, stage, packet);
     }
 
+    String exchange(String request) throws Exception {
+        return data().exchange(new org.json.JSONObject(request));
+    }
+
     long exportResults(Uri uri) throws Exception {
         return data().export(uri);
     }

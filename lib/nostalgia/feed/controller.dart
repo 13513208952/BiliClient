@@ -1,18 +1,19 @@
+import 'dart:async';
+
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
+import 'package:PiliPlus/nostalgia/engine/session.dart';
+import 'package:PiliPlus/nostalgia/engine/store.dart';
+import 'package:PiliPlus/nostalgia/feed/visit.dart';
 import 'package:PiliPlus/nostalgia/filters/filters.dart';
+import 'package:PiliPlus/nostalgia/filters/uploader_filter.dart';
 import 'package:PiliPlus/nostalgia/preferences.dart';
 import 'package:PiliPlus/nostalgia/storage/av_list.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:dio/dio.dart' show CancelToken;
 
-/// 怀旧推荐：按序号分批读取 SQLite 名单，并保存下一次读取的位置。
-///
-/// 每次取一页时按游标顺序在线请求视频信息，游标随消耗前进；
-/// 清单耗尽后回到开头继续循环。失效条目按有界次数跳过，
-/// 不会因为坏数据无限扫表。
 class NostalgiaController
     extends CommonListController<List<RcmdVideoItemModel>, RcmdVideoItemModel> {
   final _requests = CancelToken();
@@ -35,62 +36,138 @@ class NostalgiaController
   @override
   bool get isEnd => false;
 
-  static const int pageSize = 20;
-  static const int _concurrency = 4;
-  static const int _maxAttemptsPerPage = 200;
+  static const int pageSize = 16;
+  final _seen = Expando<bool>();
+  DateTime? _retryAt;
+  bool _refreshing = true;
+
+  final _pending = <int, RcmdVideoItemModel>{};
+  final _inFlight = <int>{};
+  final _attempted = Expando<DateTime>();
+
+  // Legacy collection packets lack display fields. Never let this change selection.
+  void loadPresentation(RcmdVideoItemModel item) {
+    if ((item.cover?.isNotEmpty ?? false) &&
+        item.duration > 0 &&
+        item.cid != null)
+      return;
+    final id = item.aid!;
+    if (!_active ||
+        _inFlight.contains(id) ||
+        (_attempted[item]?.isAfter(DateTime.now()) ?? false))
+      return;
+    _pending[id] = item;
+    if (_inFlight.length < 4) unawaited(_hydrate());
+  }
+
+  Future<void> _hydrate() async {
+    while (_pending.isNotEmpty && _active) {
+      if (_retryAt?.isAfter(DateTime.now()) ?? false) {
+        _pending.clear();
+        return;
+      }
+      final aid = _pending.keys.first;
+      final item = _pending.remove(aid)!;
+      if (loadingState.value.dataOrNull?.contains(item) != true) continue;
+      _inFlight.add(aid);
+      _attempted[item] = DateTime.now().add(const Duration(minutes: 1));
+      try {
+        final result = await _fetch((aid: aid, direct: false));
+        if (result == null || !_active) continue;
+        final data = result.data;
+        if (data == null) {
+          loadingState.value.dataOrNull?.remove(item);
+          loadingState.refresh();
+          await NostalgiaListService.updatePresentation(aid, null);
+          continue;
+        }
+        final fields = {
+          for (final k in ['pic', 'bvid', 'cid', 'tid'])
+            if (data[k] != null) k: data[k],
+          if (data['duration'] > 0) 'duration': data['duration'],
+        };
+        item.cover = fields['pic'] ?? item.cover;
+        item.duration = fields['duration'] ?? item.duration;
+        item.cid = fields['cid'] ?? item.cid;
+        item.bvid = fields['bvid'] ?? item.bvid;
+        loadingState.refresh();
+        await NostalgiaListService.updatePresentation(aid, fields);
+      } finally {
+        _inFlight.remove(aid);
+      }
+    }
+  }
+
+  Future<void> expose(RcmdVideoItemModel item) async {
+    if (_seen[item] == true) return;
+    _seen[item] = true;
+    await NostalgiaListService.feedback(item.aid!, expose: true);
+  }
+
+  NostalgiaVisit open(RcmdVideoItemModel item, String bvid) {
+    unawaited(expose(item));
+    unawaited(NostalgiaListService.feedback(item.aid!, set: 1));
+    return NostalgiaVisit(item.aid!, bvid, item.duration);
+  }
+
+  void reject(RcmdVideoItemModel item) {
+    unawaited(NostalgiaListService.feedback(item.aid!, set: 32));
+    hideBlockedVideos();
+  }
 
   @override
   Future<LoadingState<List<RcmdVideoItemModel>>> customGetData() async {
     if (!_active) return const Success([]);
     final state = await NostalgiaListService.status();
     if (state.count == 0) return const Success([]);
-    var cursor = state.cursor;
-
-    final result = <RcmdVideoItemModel>[];
-    int attempts = 0;
-    final maxAttempts = _maxAttemptsPerPage < state.count * 2
-        ? _maxAttemptsPerPage
-        : state.count * 2;
-
-    while (result.length < pageSize && attempts < maxAttempts) {
-      final remaining = maxAttempts - attempts;
-      final limit = remaining < _concurrency ? remaining : _concurrency;
-      final first = await NostalgiaListService.batch(
-        cursor,
-        limit,
-        state.revision,
-      );
-      if (first.isEmpty) return const Success([]);
-      final batch = first.length == limit
-          ? first
-          : [
-              ...first,
-              ...await NostalgiaListService.batch(
-                1,
-                limit - first.length,
-                state.revision,
-              ),
-            ];
-      if (!_active) return const Success([]);
-      cursor = (cursor - 1 + batch.length) % state.count + 1;
-      attempts += batch.length;
-
-      final videos = await Future.wait(batch.map(_fetch));
-      if (!_active) return const Success([]);
-      for (final video in videos) {
-        if (video != null &&
-            result.length < pageSize &&
-            !NostalgiaFilters.blocks(video)) {
-          result.add(video);
-        }
+    final session = FeedSession(state.revision, (
+      title: NostalgiaFilters.titles.text,
+      owners: NostalgiaUploaderFilter.keys,
+    ));
+    final plan = await session.prepare();
+    final reserved = <int>{
+      if (!_refreshing)
+        for (final item
+            in loadingState.value.dataOrNull ?? const <RcmdVideoItemModel>[])
+          item.aid!,
+    };
+    final fetched = <Candidate>[];
+    var pos = 0, accepted = 0;
+    while (_active &&
+        accepted < 24 &&
+        pos < plan.length &&
+        (_retryAt == null || DateTime.now().isAfter(_retryAt!))) {
+      final group = plan.skip(pos).take(4).toList();
+      pos += group.length;
+      final batch = await Future.wait(group.map(_fetch));
+      for (final c in batch.nonNulls) {
+        fetched.add(c);
+        if (c.data != null &&
+            !NostalgiaFilters.blocks(RcmdVideoItemModel.fromJson(c.data!)))
+          accepted++;
       }
+      if (batch.every((entry) => entry == null) &&
+          (_retryAt == null || _retryAt!.isBefore(DateTime.now())))
+        _retryAt = DateTime.now().add(const Duration(minutes: 1));
+      if ((await NostalgiaListService.status()).revision != state.revision)
+        return const Success([]);
     }
-
-    if (!await NostalgiaListService.saveCursor(cursor, state.revision)) {
-      return const Success([]);
-    }
-    result.removeWhere(NostalgiaFilters.blocks);
-    return Success(result);
+    if (!_active) return const Success([]);
+    final cards = await session.finish(
+      fetched,
+      plan.sublist(pos),
+      reserved,
+      pageSize,
+    );
+    if (cards == null || !_active) return const Success([]);
+    if (fetched.isNotEmpty) unawaited(session.sync(const []));
+    _refreshing = false;
+    return Success(
+      cards
+          .map(RcmdVideoItemModel.fromJson)
+          .where((v) => !NostalgiaFilters.blocks(v))
+          .toList(),
+    );
   }
 
   void hideBlockedVideos() {
@@ -103,40 +180,35 @@ class NostalgiaController
 
   @override
   Future<void> onRefresh() {
+    _refreshing = true;
     page = 0;
     isEnd = false;
     return queryData();
   }
 
-  Future<RcmdVideoItemModel?> _fetch(int aid) async {
-    try {
-      final res = await Request().get(
-        Api.videoIntro,
-        cancelToken: _requests,
-        queryParameters: {'aid': aid},
-      );
-      final data = res.data;
-      if (data is! Map || data['code'] != 0) {
-        return null;
-      }
-      final info = data['data'];
-      if (info is! Map) {
-        return null;
-      }
-      return RcmdVideoItemModel.fromJson(<String, dynamic>{
-        'id': info['aid'],
-        'bvid': info['bvid'],
-        'cid': info['cid'],
-        'goto': 'av',
-        'pic': info['pic'],
-        'title': info['title'],
-        'duration': info['duration'],
-        'pubdate': info['pubdate'],
-        'owner': info['owner'],
-        'stat': info['stat'],
-      });
-    } catch (_) {
+  Future<Candidate?> _fetch(Pick pick) async {
+    final res = await Request().get(
+      Api.videoIntro,
+      cancelToken: _requests,
+      queryParameters: {'aid': pick.aid},
+    );
+    if (const {403, 412, 429}.contains(res.statusCode))
+      _retryAt = DateTime.now().add(const Duration(minutes: 5));
+    final packet = res.data;
+    if (packet is! Map) return null;
+    final code = packet['code'];
+    if (const {-404, 62002, 62004, 62012}.contains(code))
+      return (aid: pick.aid, data: null, direct: false);
+    if (code != 0) {
+      if (const {-352, -412, -503, -509}.contains(code))
+        _retryAt = DateTime.now().add(const Duration(minutes: 5));
       return null;
     }
+    final value = packet['data'];
+    if (value is! Map<String, dynamic> || value['aid'] != pick.aid) return null;
+    final card = normalize(value);
+    return card == null
+        ? null
+        : (aid: pick.aid, data: card, direct: pick.direct);
   }
 }

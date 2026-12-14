@@ -47,6 +47,7 @@ public final class AvailabilitySupportChannel {
 
     private void handle(MethodCall call, MethodChannel.Result result) {
         switch (call.method) {
+            case "exchange" -> run(result, () -> AvailabilityStore.get(context).exchange((String) call.arguments));
             case "status" -> run(result, () -> AvailabilityStore.get(context).status());
             case "archiveAndClear" -> run(result, () -> {
                 AvailabilityStore.get(context).archiveAndClear(Uri.parse((String) call.arguments));

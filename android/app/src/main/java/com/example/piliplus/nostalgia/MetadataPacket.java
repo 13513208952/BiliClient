@@ -29,7 +29,7 @@ final class MetadataPacket {
         Object raw = packet.opt("data");
         if (stage == 0) {
             if (!(raw instanceof JSONObject data) || data.optLong("aid") != av) throw new IOException("详情 AV 不匹配");
-            JSONObject values = only(data, "aid", "title", "pubdate", "desc");
+            JSONObject values = only(data, "aid", "title", "pubdate", "desc", "tid", "pic", "duration", "cid", "bvid");
             values.put("owner", only(data.optJSONObject("owner"), "mid", "name"));
             values.put("stat", only(data.optJSONObject("stat"), "view", "like", "favorite", "share", "reply", "coin"));
             return result.put("data", values);

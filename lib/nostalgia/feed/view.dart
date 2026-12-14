@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/video_card/exposure_card.dart';
 import 'package:PiliPlus/common/widgets/video_card/feed_grid.dart';
 import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
@@ -36,10 +37,16 @@ class _NostalgiaPageState extends State<NostalgiaPage> {
         itemBuilder: (context, index) {
           if (index == items.length - 1) controller.onLoadMore();
           final item = items[index];
-          return VideoCardV(
-            videoItem: item,
-            showAccountActions: false,
-            menuActions: () => _actions(item),
+          return ExposureCard(
+            key: ObjectKey(item),
+            onVisible: () => controller.loadPresentation(item),
+            onExposure: () => controller.expose(item),
+            child: VideoCardV(
+              onVisit: (bvid) => controller.open(item, bvid),
+              videoItem: item,
+              showAccountActions: false,
+              menuActions: () => _actions(item),
+            ),
           );
         },
       ),
@@ -56,7 +63,7 @@ class _NostalgiaPageState extends State<NostalgiaPage> {
         () async {
           try {
             await NostalgiaFilters.titles.prependTitle(item.title);
-            controller.hideBlockedVideos();
+            controller.reject(item);
             SmartDialog.showToast('已加入怀旧推荐标题屏蔽词');
           } catch (error) {
             SmartDialog.showToast('保存标题屏蔽词失败：$error');
@@ -70,7 +77,7 @@ class _NostalgiaPageState extends State<NostalgiaPage> {
           () async {
             try {
               await NostalgiaUploaderFilter.add(uid, name);
-              controller.hideBlockedVideos();
+              controller.reject(item);
               SmartDialog.showToast('已加入怀旧模式 UP 主拦截列表');
             } catch (error) {
               SmartDialog.showToast('怀旧拉黑失败：$error');

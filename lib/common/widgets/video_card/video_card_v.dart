@@ -10,6 +10,7 @@ import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/common/stat_type.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
+import 'package:PiliPlus/models/video/visit.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
@@ -26,6 +27,7 @@ import 'package:intl/intl.dart';
 class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
+  final VideoVisit Function(String bvid)? onVisit;
   final bool showAccountActions;
   final List<VideoMenuAction> Function()? menuActions;
 
@@ -33,6 +35,7 @@ class VideoCardV extends StatelessWidget {
     super.key,
     required this.videoItem,
     this.onRemove,
+    this.onVisit,
     this.showAccountActions = true,
     this.menuActions,
   });
@@ -68,6 +71,7 @@ class VideoCardV extends StatelessWidget {
             title: videoItem.title,
             isVertical: isVertical,
             dimension: dimension,
+            extraArguments: onVisit == null ? null : {'visit': onVisit!(bvid)},
           );
         }
         break;

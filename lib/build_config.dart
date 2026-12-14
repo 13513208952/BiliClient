@@ -1,11 +1,11 @@
 abstract final class BuildConfig {
   static const int versionCode = int.fromEnvironment(
     'pili.code',
-    defaultValue: 2,
+    defaultValue: 9,
   );
   static const String versionName = String.fromEnvironment(
     'pili.name',
-    defaultValue: '0.2.0',
+    defaultValue: '1.0.0',
   );
 
   static const int buildTime = int.fromEnvironment('pili.time');

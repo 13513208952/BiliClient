@@ -12,6 +12,9 @@ abstract final class AvailabilitySupportService {
     'com.bilibilitakemeback/availability-support',
   );
 
+  static Future<String> exchange(String request) async =>
+      (await _channel.invokeMethod<String>('exchange', request))!;
+
   static Future<AvailabilitySupportStatus> status() async {
     final status = (await _channel.invokeMapMethod<String, Object?>('status'))!;
     return (

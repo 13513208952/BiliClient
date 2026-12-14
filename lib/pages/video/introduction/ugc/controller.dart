@@ -12,6 +12,7 @@ import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
+import 'package:PiliPlus/models/video/visit.dart';
 import 'package:PiliPlus/models_new/member_card_info/data.dart';
 import 'package:PiliPlus/models_new/relation/data.dart';
 import 'package:PiliPlus/models_new/video/video_ai_conclusion/model_result.dart';
@@ -46,6 +47,47 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 
 class UgcIntroController extends CommonIntroController with ReloadMixin {
+  VideoVisit? _visit;
+  Timer? _watch;
+  List<Worker>? _observers;
+  bool get _tracking => _visit != null && _visit!.bvid == bvid && !isClosed;
+
+  void _track(VideoVisit visit) {
+    _visit = visit;
+    var last = 0;
+    _watch = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!_tracking) {
+        timer.cancel();
+        return;
+      }
+      final position = videoDetailCtr.plPlayerController.positionInMilliseconds;
+      final delta = position - last;
+      last = position;
+      if (delta > 0 && delta <= 4000) _elapsed += delta;
+    });
+
+    _observers = [
+      ever(videoTags, (tags) {
+        if (_tracking && tags != null)
+          visit.tags([
+            for (final t in tags)
+              if (t.tagName != null) t.tagName!,
+          ]);
+      }),
+    ];
+  }
+
+  int _elapsed = 0;
+
+  @override
+  void onClose() {
+    _watch?.cancel();
+    if (_visit != null && _visit!.bvid == bvid)
+      _visit!.watched(_elapsed ~/ 1000);
+    _observers?.forEach((w) => w.dispose());
+    super.onClose();
+  }
+
   late final RxBool expand;
   final RxBool status = true.obs;
 
@@ -69,6 +111,9 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   @override
   void onInit() {
     super.onInit();
+    if (Get.arguments['visit'] case final VideoVisit visit) {
+      _track(visit);
+    }
     final alwaysExpandIntroPanel = Pref.alwaysExpandIntroPanel;
     expand = RxBool(alwaysExpandIntroPanel);
     if (!alwaysExpandIntroPanel && Pref.expandIntroPanelH) {
@@ -176,6 +221,19 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       hasDislike.value = response.dislike!;
       coinNum.value = response.coin!;
       hasFav.value = response.favorite!;
+      if (_tracking && _observers!.length == 1) {
+        _observers!.addAll([
+          ever(hasLike, (v) {
+            if (_tracking) _visit!.action(VisitAction.like, v);
+          }),
+          ever(coinNum, (v) {
+            if (_tracking) _visit!.action(VisitAction.coin, v > 0);
+          }),
+          ever(hasFav, (v) {
+            if (_tracking) _visit!.action(VisitAction.favorite, v);
+          }),
+        ]);
+      }
     }
   }
 

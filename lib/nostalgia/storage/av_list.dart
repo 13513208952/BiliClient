@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:PiliPlus/nostalgia/engine/store.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -90,26 +92,64 @@ abstract final class NostalgiaListService {
       db.select('SELECT coalesce(max(序号),0) FROM 名单').single.values.single
           as int;
 
-  static Future<List<int>> batch(int start, int limit, int revision) =>
-      _writes.synchronized(() async {
-        final db = await _database();
-        if (revision != _revision) return const [];
-        return [
-          for (final row in db.select(
-            'SELECT av号 FROM 名单 WHERE 序号 >= ? ORDER BY 序号 LIMIT ?',
-            [start, limit],
-          ))
-            row['av号'] as int,
-        ];
-      });
+  static Future<T?> run<T>(
+    int revision,
+    Rules rules,
+    T Function(FeedStore) task,
+  ) => _writes.synchronized(() async {
+    if (revision != _revision) return null;
+    final location = path.join(appSupportDirPath, 'nostalgia.sqlite');
+    return Isolate.run(() => _run(location, rules, task));
+  });
 
-  static Future<bool> saveCursor(int cursor, int revision) =>
-      _writes.synchronized(() async {
-        final db = await _database();
-        if (revision != _revision) return false;
-        db.execute('UPDATE 进度 SET 当前播放进度=?', [cursor]);
-        return true;
-      });
+  static T _run<T>(String location, Rules rules, T Function(FeedStore) task) {
+    final db = sqlite3.open(location);
+    try {
+      return _transaction(db, () => task(FeedStore(db, rules)));
+    } finally {
+      db.close();
+    }
+  }
+
+  static Future<void> feedback(
+    int aid, {
+    int set = 0,
+    int clear = 0,
+    bool expose = false,
+    List<String>? tags,
+  }) => _writes.synchronized(() async {
+    final db = await _database();
+    _transaction(
+      db,
+      () => FeedStore.feedback(db, aid, set, clear, expose, tags),
+    );
+  });
+
+  static Future<void> updatePresentation(
+    int aid,
+    Map<String, dynamic>? fields,
+  ) => _writes.synchronized(() async {
+    final db = await _database();
+    if (fields == null) {
+      db.execute('UPDATE feed SET blocked=1, card=NULL, dirty=0 WHERE aid=?', [
+        aid,
+      ]);
+    } else {
+      db.execute(
+        'UPDATE feed SET card=json_patch(card,?),dirty=1 WHERE aid=? AND card IS NOT NULL',
+        [jsonEncode(fields), aid],
+      );
+    }
+  });
+
+  static void _invalidate(Database db) {
+    db.execute('DROP TABLE IF EXISTS pool');
+    if (db
+        .select("SELECT 1 FROM sqlite_master WHERE name='engine'")
+        .isNotEmpty) {
+      db.execute("DELETE FROM engine WHERE key IN ('size','after','batch')");
+    }
+  }
 
   static Future<int> importText(String source) =>
       _change(source, replace: false);
@@ -133,7 +173,10 @@ abstract final class NostalgiaListService {
     final db = sqlite3.open(location);
     try {
       return _transaction(db, () {
-        if (replace) db.execute('DELETE FROM 名单');
+        if (replace) {
+          _invalidate(db);
+          db.execute('DELETE FROM 名单');
+        }
         final oldCount = _count(db);
         final count = _append(db, ids, oldCount);
         if (oldCount == 0) db.execute('UPDATE 进度 SET 当前播放进度=1');
@@ -147,6 +190,7 @@ abstract final class NostalgiaListService {
   static Future<void> clear() => _writes.synchronized(() async {
     final db = await _database();
     _transaction(db, () {
+      _invalidate(db);
       db.execute('DELETE FROM 名单');
       db.execute('UPDATE 进度 SET 当前播放进度=0');
     });

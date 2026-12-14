@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.provider.DocumentsContract;
 
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -33,10 +34,75 @@ final class MetadataDatabase {
         this.context = context;
         db = context.openOrCreateDatabase("metadata-assist.db", Context.MODE_PRIVATE, null);
         db.enableWriteAheadLogging();
+        db.execSQL("CREATE TABLE IF NOT EXISTS discoveries(av INTEGER,stage INTEGER,packet TEXT NOT NULL,PRIMARY KEY(av,stage))");
         db.execSQL("CREATE TABLE IF NOT EXISTS batch(id TEXT PRIMARY KEY)");
         db.execSQL("CREATE TABLE IF NOT EXISTS queue(av INTEGER PRIMARY KEY,mask INTEGER NOT NULL,due INTEGER NOT NULL DEFAULT 0,attempt INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE INDEX IF NOT EXISTS metadata_ready ON queue(due,av DESC) WHERE mask<>0");
         db.execSQL("CREATE TABLE IF NOT EXISTS results(av INTEGER,stage INTEGER,packet TEXT NOT NULL,PRIMARY KEY(av,stage))");
+    }
+
+    // Keep feed discoveries separate from assigned work and its completion masks.
+    String exchange(JSONObject request) throws Exception {
+        JSONArray push = request.getJSONArray("push");
+        if (push.length() > 0) {
+            db.beginTransactionNonExclusive();
+            try (SQLiteStatement insert = db.compileStatement("INSERT OR REPLACE INTO discoveries VALUES(?,?,?)")) {
+                for (int i = 0; i < push.length(); i++) {
+                    JSONObject card = push.getJSONObject(i);
+                    long aid = card.getLong("aid");
+                    insert.bindLong(1, aid);
+                    insert.bindLong(2, 0);
+                    insert.bindString(3, MetadataPacket.compact(new JSONObject().put("code", 0).put("data", card), 0, aid).toString());
+                    insert.executeInsert();
+                    JSONArray tags = card.optJSONArray("tags");
+                    if (tags == null) continue;
+                    JSONArray items = new JSONArray();
+                    for (int j = 0; j < tags.length(); j++) items.put(new JSONObject().put("tag_name", tags.getString(j)));
+                    insert.bindLong(2, 1);
+                    insert.bindString(3, new JSONObject().put("code", 0).put("data", items).toString());
+                    insert.executeInsert();
+                }
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        }
+        String id = batch();
+        long after = id != null && id.equals(request.optString("batch")) ? request.optLong("after") : 0;
+        JSONArray cards = new JSONArray();
+        try (Cursor rows = db.rawQuery("SELECT rowid,packet FROM results WHERE rowid>? AND stage=0 ORDER BY rowid LIMIT 128", new String[]{Long.toString(after)})) {
+            while (rows.moveToNext()) {
+                after = rows.getLong(0);
+                JSONObject card = new JSONObject(rows.getString(1)).optJSONObject("data");
+                if (card != null) cards.put(card);
+            }
+        }
+        JSONArray ids = request.getJSONArray("lookup");
+        if (ids.length() > 0) {
+            String[] args = new String[ids.length()];
+            for (int i = 0; i < args.length; i++) args[i] = ids.getString(i);
+            String params = String.join(",", Collections.nCopies(args.length, "?"));
+            try (Cursor rows = db.rawQuery("SELECT av,packet FROM results WHERE stage=0 AND av IN (" + params + ")", args)) {
+                while (rows.moveToNext()) {
+                    JSONObject packet = new JSONObject(rows.getString(1));
+                    int code = packet.optInt("code");
+                    JSONObject card = packet.optJSONObject("data");
+                    if (card != null) cards.put(card);
+                    else if (code == -404 || code == 62002 || code == 62004 || code == 62012)
+                        cards.put(new JSONObject().put("aid", rows.getLong(0)).put("invalid", true));
+                }
+            }
+        }
+        return new JSONObject().put("batch", id == null ? "" : id).put("after", after).put("cards", cards).toString();
+    }
+
+    private String exportBatch() throws IOException {
+        String id = batch();
+        if (id != null) return id;
+        try (Cursor rows = db.rawQuery("SELECT 1 FROM discoveries LIMIT 1", null)) {
+            if (!rows.moveToFirst()) throw new IOException("尚未导入任务");
+        }
+        return java.util.UUID.randomUUID().toString().replace("-", "");
     }
 
     private String batch() {
@@ -81,16 +147,14 @@ final class MetadataDatabase {
     }
 
     int export(Uri uri) throws Exception {
-        String id = batch();
-        if (id == null) throw new IOException("尚未导入任务");
+        String id = exportBatch();
         try (OutputStream stream = Objects.requireNonNull(context.getContentResolver().openOutputStream(uri, "wt"))) {
             return writeBatch(stream, id, false);
         }
     }
 
     void archiveAndClear(Uri tree) throws Exception {
-        String id = batch();
-        if (id == null) throw new IOException("尚未导入任务");
+        String id = exportBatch();
         android.content.ContentResolver resolver = context.getContentResolver();
         Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
         String prefix = "metadata-" + id + "-" + System.currentTimeMillis();
@@ -114,6 +178,7 @@ final class MetadataDatabase {
         }
         db.beginTransaction();
         try {
+            db.execSQL("DELETE FROM discoveries");
             db.execSQL("DELETE FROM results");
             db.execSQL("DELETE FROM queue");
             db.execSQL("DELETE FROM batch");
@@ -125,7 +190,8 @@ final class MetadataDatabase {
 
     private int writeBatch(OutputStream stream, String id, boolean pending) throws Exception {
         String sql = pending ? "SELECT av,mask FROM queue WHERE mask<>0 ORDER BY av DESC"
-                : "SELECT av,stage,packet FROM results ORDER BY av DESC,stage";
+                : "SELECT av,stage,packet FROM results UNION ALL SELECT av,stage,packet FROM discoveries d "
+                + "WHERE NOT EXISTS (SELECT 1 FROM results r WHERE r.av=d.av AND r.stage=d.stage) ORDER BY av DESC,stage";
         BufferedWriter out = new BufferedWriter(new OutputStreamWriter(stream, StandardCharsets.UTF_8));
         try (Cursor rows = db.rawQuery(sql, null)) {
             out.write(new JSONObject().put("format", FORMAT).put("batch", id).toString());
@@ -152,10 +218,11 @@ final class MetadataDatabase {
 
     Counts counts() {
         try (Cursor rows = db.rawQuery(
-                "SELECT count(*), coalesce(sum(mask=0),0) FROM queue", null)) {
+                "SELECT count(*), coalesce(sum(mask=0),0), (SELECT count(*) FROM discoveries d WHERE stage=0 "
+                + "AND NOT EXISTS (SELECT 1 FROM queue q WHERE q.av=d.av)) FROM queue", null)) {
             rows.moveToFirst();
             long completed = rows.getLong(1);
-            return new Counts(rows.getLong(0) - completed, completed);
+            return new Counts(rows.getLong(0) - completed, completed + rows.getLong(2));
         }
     }
 

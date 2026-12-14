@@ -9,23 +9,27 @@ abstract final class NostalgiaUploaderFilter {
     GStorage.setting.get(_key, defaultValue: const <String, String>{}) as Map,
   );
 
+  static Set<String> get keys => _entries.keys.toSet();
+
   static int get count => _entries.length;
 
   static bool blocks(BaseOwner owner) =>
       _entries.containsKey('uid:${owner.mid}') ||
       _entries.containsKey('name:${owner.name?.trim()}');
 
-  static Future<void> add(int uid, String name) => _writes.synchronized(() async {
-    final label = name.replaceAll(RegExp(r'[\t\r\n]+'), ' ').trim();
-    await _save({..._entries, 'uid:$uid': label});
-  });
+  static Future<void> add(int uid, String name) =>
+      _writes.synchronized(() async {
+        final label = name.replaceAll(RegExp(r'[\t\r\n]+'), ' ').trim();
+        await _save({..._entries, 'uid:$uid': label});
+      });
 
   static Future<void> overwrite(String text) => _writes.synchronized(() async {
     final entries = <String, String>{};
-    for (final (index, raw) in text
-        .replaceFirst(RegExp(r'^\ufeff'), '')
-        .split(RegExp(r'\r\n?|\n'))
-        .indexed) {
+    for (final (index, raw)
+        in text
+            .replaceFirst(RegExp(r'^\ufeff'), '')
+            .split(RegExp(r'\r\n?|\n'))
+            .indexed) {
       if (raw.trim().isEmpty) continue;
       final fields = raw.split('\t');
       if (fields.length == 1) {
