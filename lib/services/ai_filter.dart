@@ -3,7 +3,6 @@ import 'dart:collection';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/member.dart';
-import 'package:PiliPlus/services/title_filter.dart';
 import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -16,8 +15,7 @@ abstract final class AiFilter {
   static bool get accounts => fatigue || _on(SettingBoxKey.blockAiAccounts);
   static bool get content => fatigue || _on(SettingBoxKey.blockAiContent);
   static final comments = ValueNotifier(_on(SettingBoxKey.antiAiComments));
-  static bool titleMatches(String title) =>
-      fatigue && (TitleFilter.ai.pattern?.hasMatch(title) ?? false);
+  static bool get titleWords => fatigue || _on(SettingBoxKey.aiTitleWords);
   static bool videoMarked(String? message) =>
       const {'含AI生成内容', '可能含AI生成内容', '疑似含AI生成内容'}.contains(message?.trim());
   static bool accountMarked(String? notice) =>

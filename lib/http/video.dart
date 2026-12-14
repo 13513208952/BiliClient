@@ -74,7 +74,7 @@ abstract final class VideoHttp {
             (i['owner'] != null &&
                 !GlobalData().blackMids.contains(i['owner']['mid']))) {
           RcmdVideoItemModel videoItem = RcmdVideoItemModel.fromJson(i);
-          if (!RecommendFilter.filter(videoItem)) {
+          if (!RecommendFilter.filterHomeMetrics(videoItem)) {
             list.add(videoItem);
           }
         }
@@ -154,7 +154,7 @@ abstract final class VideoHttp {
             continue;
           }
           RcmdVideoItemAppModel videoItem = RcmdVideoItemAppModel.fromJson(i);
-          if (!RecommendFilter.filter(videoItem)) {
+          if (!RecommendFilter.filterHomeMetrics(videoItem)) {
             list.add(videoItem);
           }
         }

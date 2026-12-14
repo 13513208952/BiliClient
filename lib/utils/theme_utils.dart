@@ -5,6 +5,13 @@ import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:flutter/foundation.dart' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 
+class _FastZoomTransition extends ZoomPageTransitionsBuilder {
+  const _FastZoomTransition();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 50);
+}
+
 abstract final class ThemeUtils {
   static late ThemeData lightTheme;
 
@@ -152,7 +159,7 @@ abstract final class ThemeUtils {
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: ZoomPageTransitionsBuilder(),
+          TargetPlatform.android: _FastZoomTransition(),
         },
       ),
     );

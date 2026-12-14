@@ -8,6 +8,7 @@ import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/services/recommend_history.dart';
 import 'package:PiliPlus/services/recommend_history_db.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 class RcmdController extends CommonListController {
@@ -86,16 +87,14 @@ class RcmdController extends CommonListController {
           ? await VideoHttp.rcmdVideoListApp(freshIdx: index)
           : await VideoHttp.rcmdVideoList(freshIdx: index, ps: 20);
       final items = result.dataOrNull;
-      if (items == null ||
-          items.isEmpty ||
-          !supportsRecommendHistory ||
-          !(AiFilter.accounts || AiFilter.content))
-        return result;
+      if (items == null || items.isEmpty) return result;
       final account = RecommendHistory.uid;
       items.removeWhere((item) {
+        final title = RecommendFilter.homeTitle(item);
+        if (title == 'regular') return true;
         final aid = RecommendHistory.aidOf(item);
-        if (aid == null) return false;
-        final reason = _cachedBlock(item, aid);
+        if (aid == null || !supportsRecommendHistory) return title != null;
+        final reason = title ?? _cachedBlock(item, aid);
         if (reason == null) return false;
         unawaited(_record(item, account, aid, reason));
         return true;
@@ -106,7 +105,6 @@ class RcmdController extends CommonListController {
   }
 
   String? _cachedBlock(BaseRcmdVideoItemModel item, int aid) {
-    if (AiFilter.titleMatches(item.title)) return 'title';
     if (AiFilter.accounts &&
         AiFilter.cachedAccount(item.owner.mid ?? 0) == true)
       return 'account';
@@ -154,18 +152,15 @@ class RcmdController extends CommonListController {
   }
 
   void filterExisting() {
-    if (isClosed ||
-        !supportsRecommendHistory ||
-        (!AiFilter.accounts && !AiFilter.content))
-      return;
+    if (isClosed || !supportsRecommendHistory) return;
     final items = loadingState.value.dataOrNull;
     if (items == null) return;
     for (var i = items.length - 1; i >= 0; i--) {
-      _check(items[i]);
+      _check(items[i], recheckTitle: true);
     }
   }
 
-  void _check(dynamic item) {
+  void _check(dynamic item, {bool recheckTitle = false}) {
     if (item is! BaseRcmdVideoItemModel) return;
     final aid = RecommendHistory.aidOf(item);
     if (aid == null) return;
@@ -179,6 +174,17 @@ class RcmdController extends CommonListController {
       if (_remove(item)) unawaited(_record(item, account, aid, reason));
     }
 
+    if (recheckTitle) {
+      final title = RecommendFilter.homeTitle(item);
+      if (title == 'regular') {
+        _remove(item);
+        return;
+      }
+      if (title != null) {
+        block(title);
+        return;
+      }
+    }
     final reason = _cachedBlock(item, aid);
     if (reason != null) {
       block(reason);

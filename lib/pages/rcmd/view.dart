@@ -141,7 +141,7 @@ class _RcmdPageState extends State<RcmdPage>
     final card = VideoCardV(
       videoItem: item,
       onRemove: onRemove,
-      onAiTitleBlock: feed.supportsRecommendHistory && AiFilter.fatigue
+      onAiTitleBlock: feed.supportsRecommendHistory && AiFilter.titleWords
           ? () async {
               try {
                 await TitleFilter.ai.prependTitle(item.title);

@@ -1,5 +1,5 @@
 import 'package:PiliPlus/services/ai_filter.dart';
-import 'package:PiliPlus/pages/setting/widgets/switch_item.dart';
+import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/loading_widget.dart';
@@ -148,6 +148,25 @@ class _WhisperSettingsPageState extends State<WhisperSettingsPage> {
     }
   }
 
+  Widget _localSwitch({
+    required String title,
+    required String setKey,
+    required ValueChanged<bool> onChanged,
+  }) => StatefulBuilder(
+    builder: (context, refresh) {
+      final value = GStorage.setting.get(setKey) == true;
+      return ImSwitchTile(
+        title: title,
+        value: value,
+        onTap: () async {
+          await GStorage.setting.put(setKey, !value);
+          onChanged(!value);
+          if (context.mounted) refresh(() {});
+        },
+      );
+    },
+  );
+
   Widget _buildBody(
     ThemeData theme,
     LoadingState<PbMap<int, Setting>> loadingState,
@@ -172,13 +191,13 @@ class _WhisperSettingsPageState extends State<WhisperSettingsPage> {
                     : 0),
             itemBuilder: (context, index) {
               if (index == keys.length)
-                return SetSwitchItem(
+                return _localSwitch(
                   title: '禁用“收到的赞”通知功能',
                   setKey: SettingBoxKey.muteLikeNotifications,
                   onChanged: (_) => refreshMessageBadges(),
                 );
               if (index == keys.length + 1)
-                return SetSwitchItem(
+                return _localSwitch(
                   title: '反制AI评论',
                   onChanged: (enabled) => AiFilter.comments.value = enabled,
                   setKey: SettingBoxKey.antiAiComments,

@@ -308,7 +308,7 @@ class VideoPopupMenu extends StatelessWidget {
                 ],
                 if (onAiTitleBlock case final blockTitle?)
                   _VideoCustomAction(
-                    '标题屏蔽词',
+                    'AI特征屏蔽词',
                     const Icon(Icons.filter_alt_outlined, size: 16),
                     blockTitle,
                   ),

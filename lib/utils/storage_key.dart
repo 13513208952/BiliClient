@@ -71,6 +71,7 @@ abstract final class SettingBoxKey {
       blockAiAccounts = 'blockAiAccounts',
       blockAiContent = 'blockAiContent',
       aiFatigue = 'aiFatigue',
+      aiTitleWords = 'aiTitleWords',
       defaultHomePage = 'defaultHomePage',
       previewQuality = 'previewQuality',
       checkDynamic = 'checkDynamic',

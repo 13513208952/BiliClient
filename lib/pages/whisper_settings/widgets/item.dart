@@ -4,6 +4,37 @@ import 'package:PiliPlus/grpc/bilibili/app/im/v1.pb.dart'
     show SelectItem, Setting, SettingSwitch;
 import 'package:flutter/material.dart';
 
+class ImSwitchTile extends StatelessWidget {
+  const ImSwitchTile({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final String title;
+  final bool value;
+  final VoidCallback? onTap;
+  final Widget? subtitle;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    dense: true,
+    onTap: onTap,
+    title: Text(title, style: const TextStyle(fontSize: 14)),
+    subtitle: subtitle,
+    trailing: Transform.scale(
+      alignment: Alignment.centerRight,
+      scale: 0.8,
+      child: Switch(
+        value: value,
+        onChanged: onTap == null ? null : (_) => onTap!(),
+      ),
+    ),
+  );
+}
+
 class ImSettingsItem extends StatefulWidget {
   const ImSettingsItem({
     super.key,
@@ -55,21 +86,13 @@ class _ImSettingsItemState extends State<ImSettingsItem> {
         }
       }
 
-      return ListTile(
-        dense: true,
+      return ImSwitchTile(
         onTap: _saving ? null : onChanged,
-        title: Text(item.switch_1.title, style: titleStyle),
+        title: item.switch_1.title,
+        value: item.switch_1.switchOn,
         subtitle: item.switch_1.hasSubtitle()
             ? Text(item.switch_1.subtitle, style: subtitleStyle)
             : null,
-        trailing: Transform.scale(
-          alignment: Alignment.centerRight,
-          scale: 0.8,
-          child: Switch(
-            value: item.switch_1.switchOn,
-            onChanged: _saving ? null : (value) => onChanged(),
-          ),
-        ),
       );
     }
 

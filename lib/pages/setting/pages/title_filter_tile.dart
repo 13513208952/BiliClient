@@ -22,15 +22,19 @@ class TitleFilterTile extends StatelessWidget {
     required this.title,
     required this.onSaved,
     this.subtitle,
+    this.toggle,
   });
   final TitleFilter filter;
   final String title;
   final String? subtitle;
+  final Widget? toggle;
   final VoidCallback onSaved;
   @override
   Widget build(BuildContext context) => ExpansionTile(
     leading: const Icon(Icons.filter_alt_outlined),
-    title: const Text('标题屏蔽词'),
+    title: Text(toggle == null ? '标题屏蔽词' : title),
+    trailing: toggle,
+    shape: toggle == null ? null : const Border(),
     subtitle: subtitle == null ? null : Text(subtitle!),
     children: [
       ListTile(
