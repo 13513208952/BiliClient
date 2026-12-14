@@ -16,11 +16,11 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
-class _VideoCustomAction {
+class VideoMenuAction {
   final String title;
   final Widget icon;
   final VoidCallback onTap;
-  const _VideoCustomAction(this.title, this.icon, this.onTap);
+  const VideoMenuAction(this.title, this.icon, this.onTap);
 }
 
 class VideoPopupMenu extends StatelessWidget {
@@ -28,18 +28,16 @@ class VideoPopupMenu extends StatelessWidget {
   final double menuItemHeight;
   final BaseSimpleVideoItemModel videoItem;
   final VoidCallback? onRemove;
-  final VoidCallback? onNostalgiaBlock;
-  final VoidCallback? onNostalgiaDislike;
-  final VoidCallback? onAiTitleBlock;
+  final bool showAccountActions;
+  final List<VideoMenuAction> Function()? menuActions;
 
   const VideoPopupMenu({
     super.key,
     required this.iconSize,
     required this.videoItem,
     this.onRemove,
-    this.onNostalgiaBlock,
-    this.onNostalgiaDislike,
-    this.onAiTitleBlock,
+    this.showAccountActions = true,
+    this.menuActions,
     this.menuItemHeight = 45,
   });
 
@@ -56,19 +54,19 @@ class VideoPopupMenu extends StatelessWidget {
       itemBuilder: (context) =>
           [
                 if (videoItem.bvid?.isNotEmpty == true) ...[
-                  _VideoCustomAction(
+                  VideoMenuAction(
                     videoItem.bvid!,
                     const Icon(CustomIcons.identifier_circle, size: 16),
                     () => Utils.copyText(videoItem.bvid!),
                   ),
-                  if (onNostalgiaDislike == null && Accounts.main.isLogin)
-                    _VideoCustomAction(
+                  if (showAccountActions && Accounts.main.isLogin)
+                    VideoMenuAction(
                       '稍后再看',
                       const Icon(MdiIcons.clockTimeEightOutline, size: 16),
                       () => UserHttp.toViewLater(bvid: videoItem.bvid),
                     ),
                   if (videoItem.cid != null && Pref.enableAi)
-                    _VideoCustomAction(
+                    VideoMenuAction(
                       'AI总结',
                       const Icon(CustomIcons.ai_circle, size: 16),
                       () async {
@@ -96,14 +94,14 @@ class VideoPopupMenu extends StatelessWidget {
                       },
                     ),
                 ],
-                if (onNostalgiaDislike == null &&
+                if (showAccountActions &&
                     videoItem is! SpaceArchiveItem) ...[
-                  _VideoCustomAction(
+                  VideoMenuAction(
                     '访问：${videoItem.owner.name}',
                     const Icon(MdiIcons.accountCircleOutline, size: 16),
                     () => Get.toNamed('/member?mid=${videoItem.owner.mid}'),
                   ),
-                  _VideoCustomAction(
+                  VideoMenuAction(
                     '不感兴趣',
                     const Icon(MdiIcons.thumbDownOutline, size: 16),
                     () {
@@ -262,7 +260,7 @@ class VideoPopupMenu extends StatelessWidget {
                       }
                     },
                   ),
-                  _VideoCustomAction(
+                  VideoMenuAction(
                     '拉黑：${videoItem.owner.name}',
                     const Icon(MdiIcons.cancel, size: 16),
                     () => showDialog(
@@ -306,26 +304,9 @@ class VideoPopupMenu extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (onAiTitleBlock case final blockTitle?)
-                  _VideoCustomAction(
-                    'AI特征屏蔽词',
-                    const Icon(Icons.filter_alt_outlined, size: 16),
-                    blockTitle,
-                  ),
-                if (onNostalgiaDislike case final action?)
-                  _VideoCustomAction(
-                    '不感兴趣',
-                    const Icon(MdiIcons.thumbDownOutline, size: 16),
-                    action,
-                  ),
-                if (onNostalgiaBlock case final action?)
-                  _VideoCustomAction(
-                    '怀旧拉黑：${videoItem.owner.name}',
-                    const Icon(Icons.person_off_outlined, size: 16),
-                    action,
-                  ),
-                if (onNostalgiaDislike == null)
-                  _VideoCustomAction(
+                ...?menuActions?.call(),
+                if (showAccountActions)
+                  VideoMenuAction(
                     "${MineController.anonymity.value ? '退出' : '进入'}无痕模式",
                     MineController.anonymity.value
                         ? const Icon(MdiIcons.incognitoOff, size: 16)

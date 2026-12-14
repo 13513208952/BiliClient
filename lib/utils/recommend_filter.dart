@@ -1,6 +1,5 @@
 import 'package:PiliPlus/models/model_video.dart';
 import 'package:PiliPlus/services/ai_filter.dart';
-import 'package:PiliPlus/services/title_filter.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 abstract final class RecommendFilter {
@@ -23,7 +22,7 @@ abstract final class RecommendFilter {
   // matching branch without scanning the title again for the SQLite log.
   static String? homeTitle(BaseVideoItemModel item) {
     if (item.isFollowed && exemptFilterForFollowed) return null;
-    final ai = AiFilter.titleWords ? TitleFilter.ai.pattern : null;
+    final ai = AiFilter.titleWords ? AiFilter.titles.pattern : null;
     if (ai == null) return filterTitle(item.title) ? 'regular' : null;
     if (!enableFilter) return ai.hasMatch(item.title) ? 'title' : null;
     if (_regular != rcmdRegExp || _ai != ai) {

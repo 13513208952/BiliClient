@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.pm.PackageManager;
+import com.example.piliplus.nostalgia.AvailabilitySupportChannel;
 import com.antonkarpenko.ffmpegkit.FFmpegKit;
 import com.antonkarpenko.ffmpegkit.FFmpegSession;
 import com.antonkarpenko.ffmpegkit.ReturnCode;
@@ -146,13 +147,12 @@ public class MainActivity extends AudioServiceActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        AvailabilityWorker.onWake(getApplicationContext(), this);
+        if (availabilitySupport != null) availabilitySupport.onResume();
     }
 
     @Override
     protected void onStop() {
-        if (availabilitySupport != null) availabilitySupport.setHangMode(false);
-        AvailabilityWorker.onHidden(this);
+        if (availabilitySupport != null) availabilitySupport.onStop();
         super.onStop();
     }
 

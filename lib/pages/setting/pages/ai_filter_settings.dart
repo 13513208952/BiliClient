@@ -1,9 +1,8 @@
+import 'package:PiliPlus/common/widgets/title_filter_tile.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
-import 'package:PiliPlus/pages/setting/pages/title_filter_tile.dart';
-import 'package:PiliPlus/services/ai_filter.dart';
-import 'package:PiliPlus/services/title_filter.dart';
 import 'package:PiliPlus/pages/setting/widgets/normal_item.dart';
 import 'package:PiliPlus/pages/setting/widgets/switch_item.dart';
+import 'package:PiliPlus/services/ai_filter.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/material.dart';
@@ -92,7 +91,7 @@ class _AiStrategyState extends State<_AiStrategy> {
             locked: forced,
           ),
           TitleFilterTile(
-            filter: TitleFilter.ai,
+            filter: AiFilter.titles,
             title: 'AI特征屏蔽词',
             onSaved: _update,
             toggle: Transform.scale(

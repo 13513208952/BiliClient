@@ -5,11 +5,6 @@ final class TitleFilter {
   TitleFilter(this._key, [this._defaultText = '']);
   final String _key;
   final String _defaultText;
-  static final nostalgia = TitleFilter('nostalgiaTitleFilter');
-  static final ai = TitleFilter(
-    'aiTitleFilter',
-    '大肥鱼|AI|deepseek|claude|gpt|grok|ollama|agent|工作流|qwen|千问|harness|dsh',
-  );
   final _writes = Lock();
   String get text => GStorage.setting.get(_key, defaultValue: _defaultText);
   late RegExp? _compiled = compile(text);

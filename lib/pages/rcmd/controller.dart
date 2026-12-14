@@ -1,15 +1,15 @@
-import 'package:PiliPlus/models/model_rec_video_item.dart';
-import 'package:PiliPlus/services/ai_filter.dart';
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
+import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:PiliPlus/services/ai_filter.dart';
 import 'package:PiliPlus/services/recommend_history.dart';
 import 'package:PiliPlus/services/recommend_history_db.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter/foundation.dart';
 
 class RcmdController extends CommonListController {
   late bool enableSaveLastData = Pref.enableSaveLastData;
@@ -17,7 +17,6 @@ class RcmdController extends CommonListController {
 
   int? lastRefreshAt;
   late bool savedRcmdTip = Pref.savedRcmdTip;
-  bool get supportsRecommendHistory => true;
   int? displayedAccount;
   RecommendHistoryDb? _history;
   int? _cycle;
@@ -38,7 +37,7 @@ class RcmdController extends CommonListController {
   Future<LoadingState> customGetData() async {
     _localBatchExhausted = false;
     final account = RecommendHistory.uid;
-    if (!supportsRecommendHistory || !RecommendHistory.enabled) {
+    if (!RecommendHistory.enabled) {
       _history = null;
       return _fetchPage();
     }
@@ -93,7 +92,7 @@ class RcmdController extends CommonListController {
         final title = RecommendFilter.homeTitle(item);
         if (title == 'regular') return true;
         final aid = RecommendHistory.aidOf(item);
-        if (aid == null || !supportsRecommendHistory) return title != null;
+        if (aid == null) return title != null;
         final reason = title ?? _cachedBlock(item, aid);
         if (reason == null) return false;
         unawaited(_record(item, account, aid, reason));
@@ -137,6 +136,7 @@ class RcmdController extends CommonListController {
 
   void Function() removeCallback(dynamic item) =>
       () => _remove(item);
+
   bool _remove(dynamic item) {
     final items = loadingState.value.dataOrNull;
     if (items == null) return false;
@@ -152,7 +152,7 @@ class RcmdController extends CommonListController {
   }
 
   void filterExisting() {
-    if (isClosed || !supportsRecommendHistory) return;
+    if (isClosed) return;
     final items = loadingState.value.dataOrNull;
     if (items == null) return;
     for (var i = items.length - 1; i >= 0; i--) {
@@ -204,7 +204,7 @@ class RcmdController extends CommonListController {
   }
 
   Future<void> recordExposure(int account, int aid) async {
-    if (!supportsRecommendHistory || !RecommendHistory.enabled) return;
+    if (!RecommendHistory.enabled) return;
     final db = await RecommendHistory.database;
     if (account != RecommendHistory.uid || !RecommendHistory.enabled) return;
     final cycle = RecommendHistory.period;
@@ -219,7 +219,7 @@ class RcmdController extends CommonListController {
 
   @override
   void handleListResponse(List dataList) {
-    if (supportsRecommendHistory && (AiFilter.accounts || AiFilter.content)) {
+    if (AiFilter.accounts || AiFilter.content) {
       // CommonListController appends the page synchronously after this hook.
       final incoming = dataList.length;
       scheduleMicrotask(() {
@@ -229,23 +229,20 @@ class RcmdController extends CommonListController {
         }
       });
     }
-    if (supportsRecommendHistory && page == 0) {
-      final account = RecommendHistory.uid;
-      if (displayedAccount != account) {
-        displayedAccount = account;
-        lastRefreshAt = null;
-        return;
-      }
+    if (page != 0) return;
+    final account = RecommendHistory.uid;
+    if (displayedAccount != account) {
+      displayedAccount = account;
+      lastRefreshAt = null;
+      return;
     }
-    if (enableSaveLastData && page == 0) {
+    if (enableSaveLastData) {
       if (loadingState.value case Success(:final response)) {
         if (response != null && response.isNotEmpty) {
           Iterable<dynamic> old = response.length > 200
               ? response.take(50)
               : response;
-          if (supportsRecommendHistory &&
-              RecommendHistory.enabled &&
-              _history != null) {
+          if (RecommendHistory.enabled && _history != null) {
             final seen = _history!.shownAmong(
               RecommendHistory.uid,
               _cycle!,

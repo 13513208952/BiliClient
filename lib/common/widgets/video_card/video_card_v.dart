@@ -26,17 +26,15 @@ import 'package:intl/intl.dart';
 class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
-  final VoidCallback? onNostalgiaBlock;
-  final VoidCallback? onNostalgiaDislike;
-  final VoidCallback? onAiTitleBlock;
+  final bool showAccountActions;
+  final List<VideoMenuAction> Function()? menuActions;
 
   const VideoCardV({
     super.key,
     required this.videoItem,
     this.onRemove,
-    this.onNostalgiaBlock,
-    this.onNostalgiaDislike,
-    this.onAiTitleBlock,
+    this.showAccountActions = true,
+    this.menuActions,
   });
 
   Future<void> onPushDetail() async {
@@ -152,9 +150,8 @@ class VideoCardV extends StatelessWidget {
               iconSize: 17,
               videoItem: videoItem,
               onRemove: onRemove,
-              onNostalgiaBlock: onNostalgiaBlock,
-              onNostalgiaDislike: onNostalgiaDislike,
-              onAiTitleBlock: onAiTitleBlock,
+              showAccountActions: showAccountActions,
+              menuActions: menuActions,
             ),
           ),
       ],

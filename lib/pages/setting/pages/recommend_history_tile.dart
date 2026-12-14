@@ -1,4 +1,5 @@
 import 'package:PiliPlus/pages/rcmd/controller.dart';
+import 'package:PiliPlus/services/archive_directory.dart';
 import 'package:PiliPlus/services/recommend_history.dart';
 import 'package:PiliPlus/services/recommend_history_db.dart';
 import 'package:flutter/material.dart';
@@ -45,7 +46,7 @@ class _RecommendHistoryTileState extends State<RecommendHistoryTile> {
   });
   @override
   Widget build(BuildContext context) {
-    final folder = RecommendHistory.folder;
+    final folder = ArchiveDirectory.current;
     return ExpansionTile(
       shape: const Border(),
       collapsedShape: const Border(),

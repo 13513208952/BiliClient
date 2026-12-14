@@ -181,10 +181,6 @@ abstract final class SettingBoxKey {
       subtitleFontScaleFS = 'subtitleFontScaleFS',
       subtitleFontWeight = 'subtitleFontWeight';
 
-  // 怀旧推荐开关，以及 av_list.txt 中下一次要消耗的下标。
-  static const String nostalgiaEnabled = 'nostalgiaEnabled',
-      nostalgiaCursor = 'nostalgiaCursor';
-
   static const String enableShowDanmaku = 'enableShowDanmaku',
       enableShowLiveDanmaku = 'enableShowLiveDanmaku',
       pipNoDanmaku = 'pipNoDanmaku',
@@ -241,21 +237,6 @@ abstract final class LocalCacheKey {
       mixinKey = 'mixinKey',
       timeStamp = 'timeStamp',
       buvid = 'buvid';
-
-  // === OFFLINE-NOSTALGIA-MODE BEGIN ===
-  // 单机怀旧模式下"发弹幕/评论/点赞"只写本地，永不上传，key 前缀 offline 区分。
-  static const String offlineLikedBvids = 'offlineLikedBvids';
-  static const String offlineLocalDanmaku = 'offlineLocalDanmaku';
-  static const String offlineLocalReplies = 'offlineLocalReplies';
-  // 三连/关注：仿照 blackMids 的 Set-in-localCache 模式
-  static const String offlineCoinedBvids = 'offlineCoinedBvids';
-  static const String offlineFavoritedBvids = 'offlineFavoritedBvids';
-  static const String offlineFollowedMids = 'offlineFollowedMids';
-  // 视频级"不感兴趣"硬排除: Map<bvid, {reason, at}>
-  static const String offlineDislikedVideos = 'offlineDislikedVideos';
-  // 带时间戳的观看历史日志(watchProgress只存位置没有历史)
-  static const String offlineWatchHistory = 'offlineWatchHistory';
-  // === OFFLINE-NOSTALGIA-MODE END ===
 }
 
 abstract final class VideoBoxKey {

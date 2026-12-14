@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:collection';
+
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/member.dart';
+import 'package:PiliPlus/services/title_filter.dart';
 import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -10,6 +12,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 abstract final class AiFilter {
+  static final titles = TitleFilter(
+    'aiTitleFilter',
+    '大肥鱼|AI|deepseek|claude|gpt|grok|ollama|agent|工作流|qwen|千问|harness|dsh',
+  );
+
   static bool _on(String key) => GStorage.setting.get(key) == true;
   static bool get fatigue => _on(SettingBoxKey.aiFatigue);
   static bool get accounts => fatigue || _on(SettingBoxKey.blockAiAccounts);

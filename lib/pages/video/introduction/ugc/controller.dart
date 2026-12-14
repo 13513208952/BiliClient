@@ -13,9 +13,6 @@ import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/video/source_type.dart';
 import 'package:PiliPlus/models_new/member_card_info/data.dart';
-// === OFFLINE-NOSTALGIA-MODE BEGIN ===
-// 别名避免与 Flutter Material 的 Card 组件重名
-// === OFFLINE-NOSTALGIA-MODE END ===
 import 'package:PiliPlus/models_new/relation/data.dart';
 import 'package:PiliPlus/models_new/video/video_ai_conclusion/model_result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';

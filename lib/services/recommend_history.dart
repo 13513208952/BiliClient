@@ -3,25 +3,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:PiliPlus/models/model_rec_video_item.dart';
+import 'package:PiliPlus/services/archive_directory.dart';
 import 'package:PiliPlus/services/recommend_history_db.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 abstract final class RecommendHistory {
   static const _enabled = 'recommendHistoryEnabled';
-  static const _folder = 'recommendHistoryFolder';
-  static const _channel = MethodChannel('com.bilibilitakemeback/recommend-archive');
   static Future<RecommendHistoryDb>? _database;
   static Future<void>? _rotation;
   static (int, int, String?)? _lastRotation;
   static Object? archiveError;
 
   static bool get enabled => GStorage.setting.get(_enabled) == true;
-  static String? get folder => GStorage.setting.get(_folder) as String?;
   static int get uid => Accounts.main.isLogin ? Accounts.main.mid : 0;
   static int get period => RecommendHistoryDb.periodAt(DateTime.now());
   static Future<void> setEnabled(bool value) => GStorage.setting.put(_enabled, value);
@@ -51,16 +47,12 @@ abstract final class RecommendHistory {
   }
 
   static Future<void> chooseFolder() async {
-    final chosen = Platform.isAndroid
-        ? await _channel.invokeMethod<String>('choose')
-        : await FilePicker.getDirectoryPath();
-    if (chosen == null) return;
-    await GStorage.setting.put(_folder, chosen);
+    if (await ArchiveDirectory.choose() == null) return;
     await rotate(uid, period, retry: true);
   }
 
   static Future<void> rotate(int account, int cycle, {bool retry = false}) async {
-    final destination = folder;
+    final destination = ArchiveDirectory.current;
     final key = (account, cycle, destination);
     while (_rotation != null) {
       await _rotation;
@@ -91,7 +83,7 @@ abstract final class RecommendHistory {
   }
 
   static Future<void> exportCurrent() async {
-    final destination = folder;
+    final destination = ArchiveDirectory.current;
     if (destination == null) throw StateError('请先指定归档目录');
     final account = uid;
     final cycle = period;
@@ -136,14 +128,7 @@ abstract final class RecommendHistory {
         encoder.close();
         await sink.done;
       }
-      if (Platform.isAndroid) {
-        await _channel.invokeMethod<void>('write', {
-          'directory': destination, 'name': name, 'source': file.path,
-        });
-      } else {
-        final target = await file.copy('$destination/.$name.part');
-        await target.rename('$destination/$name');
-      }
+      await ArchiveDirectory.write(destination, name, file);
     } finally {
       await temp.delete(recursive: true);
     }

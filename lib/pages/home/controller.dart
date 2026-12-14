@@ -3,11 +3,10 @@ import 'dart:async';
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/models/common/home_tab_type.dart';
+import 'package:PiliPlus/nostalgia/preferences.dart';
 import 'package:PiliPlus/pages/common/common_controller.dart';
 import 'package:PiliPlus/pages/main/controller.dart';
 import 'package:PiliPlus/services/account_service.dart';
-import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -15,11 +14,11 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 class HomeController extends GetxController
-    with GetSingleTickerProviderStateMixin, ScrollOrRefreshMixin {
+    with GetTickerProviderStateMixin, ScrollOrRefreshMixin {
   late List<HomeTabType> tabs;
   late TabController tabController;
   final RxInt tabRevision = 0.obs;
-  bool _tabConfigured = false;
+  late final StreamSubscription<bool> _tabChanges;
 
   RxBool? showTopBar;
   late final bool hideTopBar;
@@ -55,7 +54,12 @@ class HomeController extends GetxController
       querySearchDefault();
     }
 
-    setTabConfig();
+    _setTabs(NostalgiaPreferences.enabled);
+    _tabChanges = NostalgiaPreferences.changes.listen((enabled) {
+      tabController.dispose();
+      _setTabs(enabled);
+      tabRevision.value++;
+    });
   }
 
   @override
@@ -65,31 +69,20 @@ class HomeController extends GetxController
     });
   }
 
-  void setTabConfig() {
-    if (_tabConfigured) {
-      tabController.dispose();
-    }
-    tabs = Pref.nostalgiaEnabled
-        ? HomeTabType.values
-        : const [HomeTabType.rcmd];
+  void _setTabs(bool enabled) {
+    tabs = enabled ? HomeTabType.values : const [HomeTabType.rcmd];
     tabController = TabController(
       initialIndex: 0,
       length: tabs.length,
       vsync: this,
     );
-    _tabConfigured = true;
-  }
-
-  Future<void> setNostalgiaEnabled(bool enabled) async {
-    await GStorage.setting.put(SettingBoxKey.nostalgiaEnabled, enabled);
-    setTabConfig();
-    tabRevision.value++;
   }
 
   @override
-  void dispose() {
+  void onClose() {
+    _tabChanges.cancel();
     tabController.dispose();
-    super.dispose();
+    super.onClose();
   }
 
   Future<void> querySearchDefault() async {

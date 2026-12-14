@@ -114,9 +114,6 @@ abstract final class Pref {
   static bool get feedBackEnable =>
       _setting.get(SettingBoxKey.feedBackEnable, defaultValue: false);
 
-  static bool get nostalgiaEnabled =>
-      _setting.get(SettingBoxKey.nostalgiaEnabled, defaultValue: true);
-
   static int get picQuality =>
       _setting.get(SettingBoxKey.defaultPicQa, defaultValue: 10);
 
