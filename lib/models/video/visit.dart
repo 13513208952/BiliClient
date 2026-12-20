@@ -1,4 +1,4 @@
-enum VisitAction { like, coin, favorite }
+enum VisitAction { like, coin, favorite, dislike }
 
 abstract interface class VideoVisit {
   String get bvid;

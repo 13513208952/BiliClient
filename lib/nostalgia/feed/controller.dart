@@ -4,6 +4,9 @@ import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
+import 'package:PiliPlus/nostalgia/collection/availability_support_service.dart';
+import 'package:PiliPlus/nostalgia/engine/metadata_index.dart';
+import 'package:PiliPlus/nostalgia/engine/profile.dart' show notInterestedFlag;
 import 'package:PiliPlus/nostalgia/engine/session.dart';
 import 'package:PiliPlus/nostalgia/engine/store.dart';
 import 'package:PiliPlus/nostalgia/feed/visit.dart';
@@ -13,15 +16,65 @@ import 'package:PiliPlus/nostalgia/preferences.dart';
 import 'package:PiliPlus/nostalgia/storage/av_list.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:dio/dio.dart' show CancelToken;
+import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, WidgetsBinding, debugPrint;
 
 class NostalgiaController
     extends CommonListController<List<RcmdVideoItemModel>, RcmdVideoItemModel> {
   final _requests = CancelToken();
+  Timer? _maintenance;
+  bool _indexActive = false;
+  bool _training = false;
+
+  void _release() {
+    if (!_indexActive) return;
+    _indexActive = false;
+    unawaited(NostalgiaListService.releaseMetadata());
+  }
+
+  Future<void> _maintain() async {
+    if (_training) return;
+    _training = true;
+    try {
+      if (!_active ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        _release();
+        return;
+      }
+      if (!_indexActive || isLoading) return;
+      final device = await AvailabilitySupportService.recommendationDevice();
+      if (device == null || !device.recall || !_active) {
+        _release();
+        return;
+      }
+      if (!device.train || isLoading) return;
+      final state = await NostalgiaListService.status();
+      if (!_active ||
+          !_indexActive ||
+          state.count == 0 ||
+          isLoading ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        return;
+      final directory = appSupportDirPath;
+      await NostalgiaListService.run(state.revision, (
+        title: NostalgiaFilters.titles.text,
+        owners: NostalgiaUploaderFilter.keys,
+      ), (store) => store.trainSlice(directory));
+    } on IndexFailure catch (error) {
+      debugPrint(error.toString());
+      _release();
+    } finally {
+      _training = false;
+    }
+  }
 
   bool get _active => !isClosed && NostalgiaPreferences.enabled;
 
   @override
   void onClose() {
+    _maintenance?.cancel();
+    _release();
     _requests.cancel();
     super.onClose();
   }
@@ -29,6 +82,10 @@ class NostalgiaController
   @override
   void onInit() {
     super.onInit();
+    _maintenance = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_maintain()),
+    );
     page = 0;
     queryData();
   }
@@ -107,16 +164,38 @@ class NostalgiaController
   NostalgiaVisit open(RcmdVideoItemModel item, String bvid) {
     unawaited(expose(item));
     unawaited(NostalgiaListService.feedback(item.aid!, set: 1));
-    return NostalgiaVisit(item.aid!, bvid, item.duration);
+    return NostalgiaVisit(item.aid!, bvid, item.duration, _hideAv);
   }
 
-  void reject(RcmdVideoItemModel item) {
-    unawaited(NostalgiaListService.feedback(item.aid!, set: 32));
-    hideBlockedVideos();
+  Future<void> reject(RcmdVideoItemModel item, {bool uploader = false}) async {
+    final aid = item.aid!;
+    await NostalgiaListService.feedback(
+      aid,
+      set: uploader ? 32 : notInterestedFlag,
+    );
+    if (uploader) {
+      hideBlockedVideos();
+    } else {
+      _hideAv(aid);
+    }
+  }
+
+  // A page selected before the feedback commit may still be in flight.
+  final _hidden = <int>{};
+
+  void _hideAv(int aid) {
+    if (isClosed) return;
+    if (isLoading) _hidden.add(aid);
+    _pending.remove(aid);
+    final videos = loadingState.value.dataOrNull;
+    if (videos == null || videos.isEmpty) return;
+    videos.removeWhere((item) => item.aid == aid);
+    loadingState.refresh();
   }
 
   @override
   Future<LoadingState<List<RcmdVideoItemModel>>> customGetData() async {
+    _hidden.clear();
     if (!_active) return const Success([]);
     final state = await NostalgiaListService.status();
     if (state.count == 0) return const Success([]);
@@ -153,11 +232,19 @@ class NostalgiaController
         return const Success([]);
     }
     if (!_active) return const Success([]);
+    final device = await AvailabilitySupportService.recommendationDevice();
+    if (!_active) return const Success([]);
+    if (device?.recall == true) {
+      _indexActive = true;
+    } else {
+      _release();
+    }
     final cards = await session.finish(
       fetched,
       plan.sublist(pos),
       reserved,
       pageSize,
+      metadataDirectory: _indexActive ? appSupportDirPath : null,
     );
     if (cards == null || !_active) return const Success([]);
     if (fetched.isNotEmpty) unawaited(session.sync(const []));
@@ -165,7 +252,7 @@ class NostalgiaController
     return Success(
       cards
           .map(RcmdVideoItemModel.fromJson)
-          .where((v) => !NostalgiaFilters.blocks(v))
+          .where((v) => !_hidden.contains(v.aid) && !NostalgiaFilters.blocks(v))
           .toList(),
     );
   }

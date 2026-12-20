@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:PiliPlus/nostalgia/engine/metadata_index.dart';
 import 'package:PiliPlus/nostalgia/engine/store.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
@@ -110,6 +111,9 @@ abstract final class NostalgiaListService {
       db.close();
     }
   }
+
+  static Future<void> releaseMetadata() =>
+      _writes.synchronized(() => Isolate.run(() => MetadataIndex.release()));
 
   static Future<void> feedback(
     int aid, {

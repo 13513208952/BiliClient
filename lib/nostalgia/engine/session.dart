@@ -106,12 +106,13 @@ class FeedSession {
     List<Candidate> fetched,
     List<Pick> remaining,
     Set<int> reserved,
-    int count,
-  ) => NostalgiaListService.run(revision, rules, (store) {
+    int count, {
+    String? metadataDirectory,
+  }) => NostalgiaListService.run(revision, rules, (store) {
     for (final entry in fetched) {
       store.save(entry);
     }
     store.advance(remaining);
-    return store.choose(count, reserved);
+    return store.choose(count, reserved, metadataDirectory: metadataDirectory);
   });
 }

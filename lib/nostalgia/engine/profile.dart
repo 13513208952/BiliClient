@@ -2,9 +2,14 @@ import 'dart:math';
 
 typedef CardData = Map<String, dynamic>;
 
+// Bit 32 also represents historical uploader rejections, not an AV ban.
+const notInterestedFlag = 1 << 8;
+const dislikeFlag = 1 << 9;
+const blockedAvFlags = notInterestedFlag | dislikeFlag;
+
 // Feedback is rebuilt from current flags, so undoing an action removes its weight.
 double reward(int flags, int views) {
-  if (flags & 32 != 0) return -8;
+  if (flags & (32 | blockedAvFlags) != 0) return -8;
   if (flags & 1 == 0) return views > 1 ? -.2 : 0;
   final total =
       1 +

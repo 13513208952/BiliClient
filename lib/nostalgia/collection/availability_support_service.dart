@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:PiliPlus/nostalgia/engine/device_budget.dart';
 import 'package:flutter/services.dart';
 
 typedef AvailabilitySupportStatus = ({
@@ -11,6 +13,28 @@ abstract final class AvailabilitySupportService {
   static const _channel = MethodChannel(
     'com.bilibilitakemeback/availability-support',
   );
+
+  static Future<DeviceBudget?> recommendationDevice() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final data = await _channel.invokeMapMethod<String, Object?>(
+        'recommendationDevice',
+      );
+      if (data == null) return null;
+      return DeviceBudget(
+        total: data['total'] as int,
+        available: data['available'] as int,
+        battery: data['battery'] as int,
+        charging: data['charging'] as bool,
+        saving: data['saving'] as bool,
+        idle: data['idle'] as bool,
+      );
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
 
   static Future<String> exchange(String request) async =>
       (await _channel.invokeMethod<String>('exchange', request))!;

@@ -30,6 +30,7 @@ public final class AvailabilitySupportChannel {
     private final Activity activity;
     private final Context context;
     private final MethodChannel channel;
+    private final RecommendationDevice device = new RecommendationDevice();
     private MethodChannel.Result pickerResult;
     private int pickerRequest;
     private boolean hanging;
@@ -47,6 +48,7 @@ public final class AvailabilitySupportChannel {
 
     private void handle(MethodCall call, MethodChannel.Result result) {
         switch (call.method) {
+            case "recommendationDevice" -> run(result, () -> device.read(context));
             case "exchange" -> run(result, () -> AvailabilityStore.get(context).exchange((String) call.arguments));
             case "status" -> run(result, () -> AvailabilityStore.get(context).status());
             case "archiveAndClear" -> run(result, () -> {

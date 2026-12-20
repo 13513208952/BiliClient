@@ -266,7 +266,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
         stat?.favorite++;
         hasFav.value = true;
       }
-      hasDislike.value = false;
+      _clearDislike();
       if (!hasCoin) {
         SmartDialog.showToast('投币失败');
       } else {
@@ -293,12 +293,16 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       SmartDialog.showToast(newVal ? response : '取消赞');
       videoDetail.value.stat?.like += newVal ? 1 : -1;
       hasLike.value = newVal;
-      if (newVal) {
-        hasDislike.value = false;
-      }
+      if (newVal) _clearDislike();
     } else {
       result.toast();
     }
+  }
+
+  void _clearDislike() {
+    if (!hasDislike.value) return;
+    hasDislike.value = false;
+    if (_tracking) _visit!.action(VisitAction.dislike, false);
   }
 
   Future<void> actionDislikeVideo() async {
@@ -306,21 +310,22 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       SmartDialog.showToast('账号未登录');
       return;
     }
-    final res = await VideoHttp.dislikeVideo(
-      bvid: bvid,
-      type: !hasDislike.value,
-    );
+    final target = bvid;
+    final visit = _tracking ? _visit : null;
+    final enable = !hasDislike.value;
+    final res = await VideoHttp.dislikeVideo(bvid: target, type: enable);
     if (res.isSuccess) {
-      if (!hasDislike.value) {
+      visit?.action(VisitAction.dislike, enable);
+      if (isClosed || bvid != target) return;
+      hasDislike.value = enable;
+      if (enable) {
         SmartDialog.showToast('点踩成功');
-        hasDislike.value = true;
         if (hasLike.value) {
           videoDetail.value.stat?.like--;
           hasLike.value = false;
         }
       } else {
         SmartDialog.showToast('取消踩');
-        hasDislike.value = false;
       }
     } else {
       res.toast();

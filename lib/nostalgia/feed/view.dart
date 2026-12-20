@@ -4,7 +4,6 @@ import 'package:PiliPlus/common/widgets/video_card/video_card_v.dart';
 import 'package:PiliPlus/common/widgets/video_popup_menu.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/nostalgia/feed/controller.dart';
-import 'package:PiliPlus/nostalgia/filters/filters.dart';
 import 'package:PiliPlus/nostalgia/filters/uploader_filter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -62,11 +61,9 @@ class _NostalgiaPageState extends State<NostalgiaPage> {
         const Icon(MdiIcons.thumbDownOutline, size: 16),
         () async {
           try {
-            await NostalgiaFilters.titles.prependTitle(item.title);
-            controller.reject(item);
-            SmartDialog.showToast('已加入怀旧推荐标题屏蔽词');
+            await controller.reject(item);
           } catch (error) {
-            SmartDialog.showToast('保存标题屏蔽词失败：$error');
+            SmartDialog.showToast(error.toString());
           }
         },
       ),
@@ -77,7 +74,7 @@ class _NostalgiaPageState extends State<NostalgiaPage> {
           () async {
             try {
               await NostalgiaUploaderFilter.add(uid, name);
-              controller.reject(item);
+              await controller.reject(item, uploader: true);
               SmartDialog.showToast('已加入怀旧模式 UP 主拦截列表');
             } catch (error) {
               SmartDialog.showToast('怀旧拉黑失败：$error');

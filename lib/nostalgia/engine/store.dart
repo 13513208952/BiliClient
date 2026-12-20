@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:math';
+import 'package:PiliPlus/nostalgia/engine/metadata_index.dart';
+import 'package:PiliPlus/nostalgia/engine/metadata_recall_lite_version.dart';
 import 'package:PiliPlus/nostalgia/engine/profile.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -61,6 +64,7 @@ class FeedStore {
   int get offset => get('slots') ?? 0;
   int get debt => get('debt') ?? 0;
   int get now => DateTime.now().millisecondsSinceEpoch;
+  static const _eligible = 'blocked=0 AND (flags & ${1 | blockedAvFlags})=0';
   late final Profile profile = _profile();
   Profile _profile() {
     final p = Profile(rng);
@@ -69,15 +73,17 @@ class FeedStore {
       '''SELECT f.*,p.rank FROM feed f JOIN pool p USING(aid)
         ORDER BY f.stamp DESC LIMIT 2048''',
     )) {
+      final int flags = row['flags'];
+      final int views = row['views'];
       p.learn(
         row['rank'],
         size,
         row['blocked'] == 0,
-        row['views'],
-        row['flags'],
+        views,
+        flags,
         max(0.0, (t - row['stamp']) / 86400000),
         s - (row['seq'] as int),
-        row['card'] == null || row['views'] == 0
+        row['card'] == null || (views == 0 && flags & blockedAvFlags == 0)
             ? null
             : jsonDecode(row['card']),
       );
@@ -102,7 +108,7 @@ class FeedStore {
     final stock =
         db
                 .select(
-                  'SELECT count(*) FROM feed WHERE direct=1 AND blocked=0 AND EXISTS(SELECT 1 FROM pool WHERE pool.aid=feed.aid)',
+                  'SELECT count(*) FROM feed WHERE direct=1 AND $_eligible AND EXISTS(SELECT 1 FROM pool WHERE pool.aid=feed.aid)',
                 )
                 .single
                 .values
@@ -195,12 +201,48 @@ class FeedStore {
     );
   }
 
-  List<CardData> choose(int count, Set<int> reserved) {
+  void trainSlice(String directory) {
+    MetadataRecallLiteVersion.install(db);
+    final index = MetadataIndex(db);
+    try {
+      index.refresh(directory, maintenance: true);
+      MetadataRecallLiteVersion.train(db, clock);
+    } finally {
+      index.close();
+    }
+  }
+
+  List<CardData> choose(
+    int count,
+    Set<int> reserved, {
+    String? metadataDirectory,
+  }) {
+    if (metadataDirectory == null)
+      return _choose(count, reserved, null, const []);
+    final recall = MetadataRecallLiteVersion(db, clock, rng);
+    try {
+      final proposals = recall.propose(metadataDirectory, _eligible, reserved);
+      return _choose(count, reserved, recall, proposals);
+    } on IndexFailure catch (failure) {
+      developer.log(failure.toString(), name: 'nostalgia');
+      MetadataIndex.release();
+      return _choose(count, reserved, null, const []);
+    } finally {
+      recall.index.close();
+    }
+  }
+
+  List<CardData> _choose(
+    int count,
+    Set<int> reserved,
+    MetadataRecallLiteVersion? recall,
+    List<Proposal> proposals,
+  ) {
     final s = clock;
     final rows = <int, Row>{};
     void add(String condition, String order, int limit) {
       for (final row in db.select(
-        '''SELECT f.* FROM feed f WHERE blocked=0 AND flags&1=0 AND $condition
+        '''SELECT f.* FROM feed f WHERE $_eligible AND $condition
         AND EXISTS(SELECT 1 FROM pool p WHERE p.aid=f.aid) ORDER BY $order LIMIT ?''',
         [limit + reserved.length],
       )) {
@@ -208,14 +250,18 @@ class FeedStore {
       }
     }
 
+    final affinity = <int, double>{};
+    for (final proposal in proposals) {
+      final int id = proposal.row['aid'];
+      rows[id] = proposal.row;
+      affinity[id] = proposal.score;
+    }
     add('direct=1 AND views=0', 'arrival', count);
     add('direct=0 AND due<=$s', 'due,arrival', 160);
     add('direct=0 AND due<=$s', 'arrival DESC', 64);
     if (rows.isEmpty &&
-        db.select(
-          '''SELECT 1 FROM pool p LEFT JOIN feed f USING(aid)
-      WHERE f.aid IS NULL OR (blocked=0 AND views=0 AND flags&1=0) LIMIT 1''',
-        ).isEmpty) {
+        db.select('''SELECT 1 FROM pool p LEFT JOIN feed f USING(aid)
+      WHERE f.aid IS NULL OR ($_eligible AND views=0) LIMIT 1''').isEmpty) {
       add('views>=6 AND due>$s', 'seq', count);
     }
     final cards = <int, CardData>{
@@ -230,7 +276,10 @@ class FeedStore {
         continue;
       }
       regular.add(id);
-      scores[id] = profile.score(cards[id]!) + rng.nextDouble() * .2;
+      scores[id] =
+          profile.score(cards[id]!) +
+          (affinity[id] ?? 0) +
+          rng.nextDouble() * .2;
       uncertainty[id] = rng.nextDouble() / (1 + scores[id]!.abs());
     }
     final chosen = <CardData>[];
@@ -260,6 +309,7 @@ class FeedStore {
       owners[mid] = (owners[mid] ?? 0) + 1;
       slot++;
     }
+    recall?.record(chosen);
     put('slots', slot);
     put('debt', owed);
     return chosen;
