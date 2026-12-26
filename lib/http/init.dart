@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
@@ -21,6 +22,30 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:dio_http2_adapter/dio_http2_adapter.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, listEquals;
+
+// dio_http2_adapter 2.7.1 advertises only h2. A strict HTTP/1.1 peer can
+// reject ALPN before the adapter reaches its normal protocol fallback.
+class _NegotiatingAdapter extends Http2Adapter {
+  _NegotiatingAdapter(
+    super.connectionManager, {
+    required super.fallbackAdapter,
+  });
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    try {
+      return await super.fetch(options, requestStream, cancelFuture);
+    } on HandshakeException catch (e) {
+      final reason = e.toString().toLowerCase().replaceAll('_', ' ');
+      if (!reason.contains('no application protocol')) rethrow;
+      return fallbackAdapter.fetch(options, requestStream, cancelFuture);
+    }
+  }
+}
 
 class Request {
   static const _gzipDecoder = GZipDecoder();
@@ -216,7 +241,7 @@ class Request {
 
     dio = Dio(options)
       ..httpClientAdapter = _enableHttp2
-          ? Http2Adapter(connectionManager, fallbackAdapter: h11)
+          ? _NegotiatingAdapter(connectionManager, fallbackAdapter: h11)
           : h11;
 
     // 先于其他Interceptor
@@ -326,9 +351,7 @@ class Request {
     } on DioException catch (e) {
       // if (kDebugMode) debugPrint('downloadFile error: $e');
       return Response(
-        data: {
-          'message': await AccountManager.dioError(e),
-        },
+        data: {'message': await AccountManager.dioError(e)},
         statusCode: e.response?.statusCode ?? -1,
         requestOptions: e.requestOptions,
       );

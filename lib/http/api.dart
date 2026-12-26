@@ -25,6 +25,8 @@ abstract final class Api {
 
   static const String pugvUrl = '/pugv/player/web/playurl';
 
+  static const String ogvUrl = '/ogv/player/playview';
+
   static const String tvPlayUrl = '/x/tv/playurl';
 
   // 字幕
@@ -1013,4 +1015,11 @@ abstract final class Api {
 
   static const String liveFeedback =
       '${HttpString.liveBaseUrl}/xlive/app-interface/v2/index/feedback';
+  static const String videoIntroWbi = '/x/web-interface/wbi/view';
+  static const String oauthInfo =
+      '${HttpString.passBaseUrl}/x/passport-login/oauth2/info';
+  static const String refreshToken =
+      '${HttpString.passBaseUrl}/x/passport-login/oauth2/refresh_token';
+  static const String confirmRefresh =
+      '${HttpString.passBaseUrl}/x/passport-login/confirm/refresh';
 }

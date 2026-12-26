@@ -27,6 +27,7 @@ import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/services/service_locator.dart';
+import 'package:PiliPlus/models/common/audio_normalization.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
@@ -49,7 +50,7 @@ import 'package:get/get.dart';
 import 'package:media_kit/media_kit.dart';
 
 class AudioController extends GetxController
-    with GetTickerProviderStateMixin, TripleMixin, FavMixin {
+    with GetTickerProviderStateMixin, TripleMixin, FavMixin, VolumeLimiter {
   late Int64 id;
   late Int64 oid;
   late List<Int64> subId;
@@ -108,14 +109,15 @@ class AudioController extends GetxController
       _lastVolume = null;
     }
     desktopVolume.value = volume;
-    player?.setVolume(volume * 100);
+    setVolumeCapped(player, volume);
   }
 
   void syncVolume([_]) {
     final volume = desktopVolume.value;
-    PlPlayerController.instance
+    final video = PlPlayerController.instance;
+    video
       ?..volume.value = volume
-      ..videoPlayerController?.setVolume(volume * 100);
+      ..setVolumeCapped(video.videoPlayerController, volume);
     GStorage.setting.put(SettingBoxKey.desktopVolume, volume.toPrecision(3));
   }
 
@@ -156,7 +158,10 @@ class AudioController extends GetxController
     videoPlayerServiceHandler
       ?..onPlay = onPlay
       ..onPause = onPause
-      ..onSeek = onSeek;
+      ..onSeek = onSeek
+      ..isPlaying = isPlaying
+      ..onNext = playNext
+      ..onPrevious = playPrev;
 
     animController = AnimationController(
       vsync: this,
@@ -174,12 +179,25 @@ class AudioController extends GetxController
     return player?.state.playing ?? false;
   }
 
-  Future<void>? onPlay() {
-    return player?.play();
+  Future<void>? onPlay() async {
+    if (player == null) return;
+    await player?.play();
+    await audioSessionHandler?.setActive(true);
   }
 
-  Future<void>? onPause() {
-    return player?.pause();
+  Future<void>? onPause() async {
+    if (player == null) return;
+    await player?.pause();
+    await audioSessionHandler?.setActive(false);
+  }
+
+  Future<void>? playOrPause() {
+    if (player == null) return null;
+    if (player!.state.playing) {
+      return onPause();
+    } else {
+      return onPlay();
+    }
   }
 
   Future<void>? onSeek(Duration duration) {
@@ -294,13 +312,16 @@ class AudioController extends GetxController
     String? referer,
   }) async {
     await _initPlayerIfNeeded();
-    player
-      ?..setMediaHeader(
-        userAgent: ua,
-        // mpv cannot clear referer option
-        headers: {'Referer': ?referer},
-      )
-      ..open(Media(url, start: _start));
+    final current = player;
+    if (current == null) return;
+    current.setMediaHeader(
+      userAgent: ua,
+      // mpv cannot clear referer option
+      headers: {'Referer': ?referer},
+    );
+    await current.open(Media(url, start: _start), play: false);
+    if (isClosed || player != current) return;
+    await onPlay();
     _start = null;
   }
 
@@ -310,13 +331,7 @@ class AudioController extends GetxController
     assert(player == null, _subscriptions = null);
     player = await Player.create(
       configuration: PlayerConfiguration(
-        options: {
-          'volume': PlatformUtils.isDesktop
-              ? (desktopVolume.value * 100).toString()
-              : Pref.playerVolume.toString(),
-          'volume-max': kMaxVolume.toString(),
-          ...Pref.initBuffer(),
-        },
+        options: {'volume-max': kMaxVolume.toString(), ...Pref.initBuffer()},
       ),
     );
     if (isClosed) {
@@ -324,6 +339,11 @@ class AudioController extends GetxController
       player = null;
       return;
     }
+    await setVolumeCapped(
+      player,
+      PlatformUtils.isDesktop ? desktopVolume.value : Pref.playerVolume / 100,
+    );
+    if (isClosed) return;
     final stream = player!.stream;
     _subscriptions = [
       stream.position.listen((position) {
@@ -350,37 +370,36 @@ class AudioController extends GetxController
         videoPlayerServiceHandler?.onStatusChange(playerStatus, false, false);
       }),
       stream.completed.listen((completed) {
+        if (!completed) return;
         _videoDetailController?.playedTime = player!.state.duration;
         videoPlayerServiceHandler?.onStatusChange(
           PlayerStatus.completed,
           false,
           false,
         );
-        if (completed) {
-          if (shutdownTimerService.isWaiting) {
-            shutdownTimerService.handleWaiting();
-          } else {
-            switch (playMode.value) {
-              case PlayRepeat.pause:
-                break;
-              case PlayRepeat.listOrder:
-                playNext(nextPart: true);
-                break;
-              case PlayRepeat.singleCycle:
-                onPlay();
-                break;
-              case PlayRepeat.listCycle:
-                if (!playNext(nextPart: true)) {
-                  if (index != null && index != 0 && playlist != null) {
-                    playIndex(0);
-                  } else {
-                    onPlay();
-                  }
+        if (shutdownTimerService.isWaiting) {
+          shutdownTimerService.handleWaiting();
+        } else {
+          switch (playMode.value) {
+            case PlayRepeat.pause:
+              break;
+            case PlayRepeat.listOrder:
+              playNext(nextPart: true);
+              break;
+            case PlayRepeat.singleCycle:
+              onPlay();
+              break;
+            case PlayRepeat.listCycle:
+              if (!playNext(nextPart: true)) {
+                if (index != null && index != 0 && playlist != null) {
+                  playIndex(0);
+                } else {
+                  onPlay();
                 }
-                break;
-              case PlayRepeat.autoPlayRelated:
-                break;
-            }
+              }
+              break;
+            case PlayRepeat.autoPlayRelated:
+              break;
           }
         }
       }),
@@ -503,10 +522,7 @@ class AudioController extends GetxController
   }
 
   void showReply() {
-    MainReplyPage.toMainReplyPage(
-      oid: oid.toInt(),
-      replyType: isUgc ? 1 : 14,
-    );
+    MainReplyPage.toMainReplyPage(oid: oid.toInt(), replyType: isUgc ? 1 : 14);
   }
 
   void actionShareVideo(BuildContext context) {
@@ -538,10 +554,7 @@ class AudioController extends GetxController
               child: const Text('分享视频', style: TextStyle(fontSize: 14)),
               onPressed: () {
                 Get.back();
-                if (audioItem.value case DetailItem(
-                  :final arc,
-                  :final owner,
-                )) {
+                if (audioItem.value case DetailItem(:final arc, :final owner)) {
                   ShareUtils.shareText(
                     '${arc.title} '
                     'UP主: ${owner.name}'
@@ -555,10 +568,7 @@ class AudioController extends GetxController
               child: const Text('分享至消息', style: TextStyle(fontSize: 14)),
               onPressed: () {
                 Get.back();
-                if (audioItem.value case DetailItem(
-                  :final arc,
-                  :final owner,
-                )) {
+                if (audioItem.value case DetailItem(:final arc, :final owner)) {
                   try {
                     PageUtils.pmShare(
                       context,
@@ -581,10 +591,6 @@ class AudioController extends GetxController
         ],
       ),
     );
-  }
-
-  Future<void>? playOrPause() {
-    return player?.playOrPause();
   }
 
   bool playPrev() {
@@ -704,6 +710,9 @@ class AudioController extends GetxController
       ?..onPlay = null
       ..onPause = null
       ..onSeek = null
+      ..isPlaying = null
+      ..onNext = null
+      ..onPrevious = null
       ..onVideoDetailDispose(hashCode.toString());
     _subscriptions?.forEach((e) => e.cancel());
     _subscriptions?.clear();

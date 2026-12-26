@@ -35,6 +35,20 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   static final List<MediaItem> _item = [];
   bool enableBackgroundPlay = Pref.enableBackgroundPlay;
 
+  bool Function()? isPlaying;
+  bool Function()? onNext;
+  bool Function()? onPrevious;
+
+  @override
+  Future<void> skipToNext() async {
+    onNext?.call();
+  }
+
+  @override
+  Future<void> skipToPrevious() async {
+    onPrevious?.call();
+  }
+
   Future<void>? Function()? onPlay;
   Future<void>? Function()? onPause;
   Future<void>? Function(Duration position)? onSeek;
@@ -75,7 +89,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   void setPlaybackState(PlayerStatus status, bool isBuffering, bool isLive) {
     if (!enableBackgroundPlay ||
         _item.isEmpty ||
-        !PlPlayerController.instanceExists()) {
+        (onPlay == null && !PlPlayerController.instanceExists())) {
       return;
     }
 
@@ -88,14 +102,14 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
       processingState = AudioProcessingState.ready;
     }
 
-    final playing = status.isPlaying;
+    final playing = !status.isCompleted && (status.isPlaying || isBuffering);
     playbackState.add(
       playbackState.value.copyWith(
-        processingState: isBuffering
-            ? AudioProcessingState.buffering
-            : processingState,
+        processingState: processingState,
         controls: [
-          if (!isLive)
+          if (onPrevious != null)
+            MediaControl.skipToPrevious
+          else if (!isLive)
             const MediaControl(
               androidIcon: 'drawable/ic_player_rewind_10s',
               label: 'Rewind',
@@ -113,7 +127,9 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
               label: 'Play',
               action: MediaAction.play,
             ),
-          if (!isLive)
+          if (onNext != null)
+            MediaControl.skipToNext
+          else if (!isLive)
             const MediaControl(
               androidIcon: 'drawable/ic_player_fast_forward_10s',
               label: 'Fast Forward',
@@ -154,7 +170,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     //   debugPrint('当前调用栈为：');
     //   debugPrint(StackTrace.current);
     // }
-    if (!PlPlayerController.instanceExists()) return;
+    if ((onPlay == null && !PlPlayerController.instanceExists())) return;
     if (data == null) return;
 
     Uri getUri(String? cover) => Uri.parse(ImageUtils.safeThumbnailUrl(cover));
@@ -219,7 +235,8 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
         return;
     }
     // if (kDebugMode) debugPrint("exist: ${PlPlayerController.instanceExists()}");
-    if (!PlPlayerController.instanceExists()) return;
+    if ((onPlay == null && !PlPlayerController.instanceExists())) return;
+    _item.removeWhere((item) => item.id.endsWith(herotag));
     _item.add(mediaItem);
     setMediaItem(mediaItem);
   }
@@ -238,7 +255,8 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
         ),
       );
       setMediaItem(_item.last);
-      stop();
+    } else {
+      clear();
     }
   }
 
@@ -268,7 +286,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   void onPositionChange(Duration position) {
     if (!enableBackgroundPlay ||
         _item.isEmpty ||
-        !PlPlayerController.instanceExists()) {
+        (onPlay == null && !PlPlayerController.instanceExists())) {
       return;
     }
 

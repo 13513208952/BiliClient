@@ -84,32 +84,47 @@ abstract final class ReplyGrpc {
     required String? offset,
     required Int64? cursorNext,
   }) async {
-    final res = await GrpcReq.request(
-      GrpcUrl.mainList,
-      MainListReq(
-        oid: Int64(oid),
-        type: Int64(type),
-        rpid: Int64.ZERO,
-        // cursor: CursorReq(
-        //   mode: mode,
-        //   next: cursorNext,
-        // ),
-        mode: mode,
-        pagination: offset == null ? null : FeedPagination(offset: offset),
-      ),
-      MainListReply.fromBuffer,
-    );
-    if (res case Success(:final response)) {
-      if (_hasLocalFilters) _filterMainList(response, needRemoveGrpc);
-      if (ReplyAuthorFilter.hasRegistrationYearFilter) {
-        final lookup = ReplyAuthorFilter.prepareRegistrationYears(
-          _mainListRoots(response),
-        );
-        if (lookup != null) await lookup;
-        _filterMainList(response, ReplyAuthorFilter.matchesRegistrationYear);
+    Set<String>? visited;
+    while (true) {
+      final res = await GrpcReq.request(
+        GrpcUrl.mainList,
+        MainListReq(
+          oid: Int64(oid),
+          type: Int64(type),
+          rpid: Int64.ZERO,
+          // cursor: CursorReq(
+          //   mode: mode,
+          //   next: cursorNext,
+          // ),
+          mode: mode,
+          pagination: offset == null ? null : FeedPagination(offset: offset),
+        ),
+        MainListReply.fromBuffer,
+      );
+      if (res case Success(:final response)) {
+        final next = response.paginationReply.nextOffset;
+        if (!response.cursor.isEnd &&
+            next.isNotEmpty &&
+            response.replies.isEmpty &&
+            !response.hasUpTop()) {
+          visited ??= {if (offset != null) offset};
+          if (visited.add(next)) {
+            offset = next;
+            continue;
+          }
+          response.cursor.isEnd = true;
+        }
+        if (_hasLocalFilters) _filterMainList(response, needRemoveGrpc);
+        if (ReplyAuthorFilter.hasRegistrationYearFilter) {
+          final lookup = ReplyAuthorFilter.prepareRegistrationYears(
+            _mainListRoots(response),
+          );
+          if (lookup != null) await lookup;
+          _filterMainList(response, ReplyAuthorFilter.matchesRegistrationYear);
+        }
       }
+      return res;
     }
-    return res;
   }
 
   static Future<LoadingState<DetailListReply>> detailList({

@@ -849,16 +849,7 @@ class HeaderControlState extends State<HeaderControl>
     final int totalQaSam = videoFormat.length;
 
     /// 可用的质量分类
-    int usefulQaSam = 0;
-    final List<VideoItem> video = videoInfo.dash!.video!;
-    final Set<int> idSet = {};
-    for (final VideoItem item in video) {
-      final int id = item.id!;
-      if (!idSet.contains(id)) {
-        idSet.add(id);
-        usefulQaSam++;
-      }
-    }
+    final available = videoInfo.availableQualities;
 
     showBottomSheet((context, setState) {
       final theme = Theme.of(context);
@@ -924,7 +915,7 @@ class HeaderControlState extends State<HeaderControl>
                       }
                     },
                     // 可能包含会员解锁画质
-                    enabled: index >= totalQaSam - usefulQaSam,
+                    enabled: available.contains(item.quality),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                     title: Text(item.newDesc!),
                     trailing: isCurr
@@ -993,7 +984,9 @@ class HeaderControlState extends State<HeaderControl>
                     },
                     contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                     title: Text(item.quality),
-                    subtitle: Text(item.codecs!, style: subTitleStyle),
+                    subtitle: item.codecs == null
+                        ? null
+                        : Text(item.codecs!, style: subTitleStyle),
                     trailing: isCurr
                         ? Icon(Icons.done, color: theme.colorScheme.primary)
                         : null,

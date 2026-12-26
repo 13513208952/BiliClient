@@ -204,13 +204,14 @@ abstract final class VideoHttp {
     String? bvid,
     required int cid,
     int? qn,
+    bool singleFile = false,
     dynamic epid,
     dynamic seasonId,
     required bool tryLook,
     required VideoType videoType,
     String? language,
     bool voiceBalance = false,
-    bool singleFile = false,
+    bool fallback = false,
   }) async {
     final dmImgStr = Utils.base64EncodeRandomString(16, 64);
     final dmCoverImgStr = Utils.base64EncodeRandomString(32, 128);
@@ -221,7 +222,7 @@ abstract final class VideoHttp {
       'season_id': ?seasonId,
       'cid': cid,
       'qn': qn ?? 80,
-      // 获取所有格式的视频；单文件下载只请求 durl
+      // 获取所有格式的视频
       'fnval': singleFile ? 1 : 4048,
       'fourk': singleFile ? 0 : 1,
       'fnver': 0,
@@ -229,6 +230,13 @@ abstract final class VideoHttp {
       'gaia_source': 'pre-load',
       'isGaiaAvoided': true,
       'web_location': 1315873,
+      if (videoType != .ugc && !fallback) ...{
+        'biz_type': ?videoType.bizType,
+        'scene': 'normal',
+        'from_client': 'BROWSER',
+        'drm_tech_type': 0,
+        'app_id': 100,
+      },
       // 免登录查看1080p
       if (tryLook) 'try_look': 1,
       'dm_img_list': '[]',
@@ -239,13 +247,52 @@ abstract final class VideoHttp {
     });
 
     try {
-      final res = await Request().get(videoType.api, queryParameters: params);
+      final res = await Request().get(
+        fallback ? videoType.fallbackApi : videoType.api,
+        queryParameters: params,
+      );
 
       if (res.data['code'] == 0) {
         late PlayUrlModel data;
         switch (videoType) {
           case .ugc:
             data = PlayUrlModel.fromJson(res.data['data']);
+
+          // ogv
+          case .pgc || .pugv when !fallback:
+            final result = res.data['data'];
+            final videoInfo = result['video_info'];
+            if (videoInfo != null) {
+              data = PlayUrlModel.fromJson(videoInfo);
+              final progress = result['watch_progress'];
+              if (progress != null) {
+                data.lastPlayTime =
+                    progress['current_watch_progress'] ??
+                    progress['current_progress'];
+              }
+            } else if (result['arc']?['is_drm'] == true) {
+              return await videoUrl(
+                avid: avid,
+                bvid: bvid,
+                cid: cid,
+                qn: qn,
+                singleFile: singleFile,
+                epid: epid,
+                seasonId: seasonId,
+                tryLook: tryLook,
+                videoType: videoType,
+                language: language,
+                voiceBalance: voiceBalance,
+                fallback: true,
+              );
+            } else {
+              final reason = result['not_playable_reason'];
+              if (reason != null) {
+                return Error(_parseVideoErr(reason['code'], reason['message']));
+              } else {
+                return Error(result.toString());
+              }
+            }
 
           case .pgc:
             final result = res.data['result'];
@@ -266,10 +313,14 @@ abstract final class VideoHttp {
           bvid: bvid,
           cid: cid,
           qn: qn,
+          singleFile: singleFile,
           epid: epid,
           seasonId: seasonId,
           tryLook: tryLook,
           videoType: .pgc,
+          language: language,
+          voiceBalance: voiceBalance,
+          fallback: fallback,
         );
       }
       return Error(_parseVideoErr(res.data['code'], res.data['message']));
@@ -291,8 +342,8 @@ abstract final class VideoHttp {
     required String bvid,
   }) async {
     final res = await Request().get(
-      Api.videoIntro,
-      queryParameters: {'bvid': bvid},
+      Api.videoIntroWbi,
+      queryParameters: await WbiSign.makSign({'bvid': bvid}),
     );
     VideoDetailResponse data = VideoDetailResponse.fromJson(res.data);
     if (data.code == 0) {

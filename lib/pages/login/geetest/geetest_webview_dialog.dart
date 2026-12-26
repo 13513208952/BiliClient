@@ -21,8 +21,8 @@ class GeetestWebviewDialog extends StatefulWidget {
   @override
   State<GeetestWebviewDialog> createState() => _GeetestWebviewDialogState();
 
-  static Future geetest(String gt, String challenge) {
-    return showDialog(
+  static Future<Map<String, dynamic>?> geetest(String gt, String challenge) {
+    return showDialog<Map<String, dynamic>>(
       context: Get.context!,
       builder: (context) => GeetestWebviewDialog(gt, challenge),
     );
@@ -240,7 +240,7 @@ class _GeetestWebviewDialogState extends State<GeetestWebviewDialog> {
           ),
           initialData: InAppWebViewInitialData(
             data:
-                '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"></head><body><script src="$_geetestJsUri"></script><script>R=flutter_inappwebview.callHandler</script></body></html>',
+                '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width"></head><body><script src="$_geetestJsUri"></script><script>R=(n,o)=>window.flutter_inappwebview?.callHandler(n,o)</script></body></html>',
           ),
           onWebViewCreated: (ctr) {
             ctr

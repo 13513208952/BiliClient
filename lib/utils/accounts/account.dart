@@ -1,9 +1,14 @@
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/http/api.dart';
+import 'package:PiliPlus/http/init.dart';
+import 'package:PiliPlus/http/refresh.dart';
+import 'package:PiliPlus/utils/login_utils.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/grpc_headers.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:cookie_jar/cookie_jar.dart';
+import 'package:dio/dio.dart' show DioException, Options;
 import 'package:hive_ce/hive.dart';
 
 sealed class Account {
@@ -47,10 +52,12 @@ class LoginAccount extends Account {
   final DefaultCookieJar cookieJar;
   @override
   @HiveField(1)
-  final String? accessKey;
+  String? accessKey;
   @override
   @HiveField(2)
-  final String? refresh;
+  String? refresh;
+  @HiveField(5)
+  int? expiresAt;
   @override
   @HiveField(3)
   final Set<AccountType> type;
@@ -69,25 +76,87 @@ class LoginAccount extends Account {
   };
 
   @override
-  late final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(
-    accessKey,
-  );
+  late Map<String, String> grpcHeaders = GrpcHeaders.newHeaders(accessKey);
 
   @override
-  late final String csrf =
+  String get csrf =>
       cookieJar.domainCookies['bilibili.com']!['/']!['bili_jct']!.cookie.value;
+
+  int get _now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  Future<void> refreshTokenIfNeeded() async {
+    if (_hasDelete ||
+        accessKey?.isNotEmpty != true ||
+        refresh?.isNotEmpty != true)
+      return;
+    try {
+      if (expiresAt == null) {
+        final info = await RefreshHttp.request(this, Api.oauthInfo);
+        if (_hasDelete || info?['expires_in'] is! int) return;
+        expiresAt = _now + (info!['expires_in'] as int);
+        await onChange();
+      }
+      if (_hasDelete || expiresAt! - _now >= 5 * Duration.secondsPerDay) return;
+      final data = await RefreshHttp.request(this, Api.refreshToken);
+      if (_hasDelete || data?['status'] != 0) return;
+      if (data case {
+        'token_info': {
+          'access_token': String key,
+          'refresh_token': String token,
+          'expires_in': int ttl,
+        },
+        'cookie_info': {'cookies': List cookies},
+      }) {
+        final updates = <String, SerializableCookie>{};
+        for (final entry in cookies) {
+          if (entry case {'name': String name, 'value': String value}) {
+            updates[name] = SerializableCookie(
+              Cookie(name, value)..setBiliDomain(),
+            );
+          }
+        }
+        final session = updates['SESSDATA']?.cookie.value;
+        final uid = updates['DedeUserID']?.cookie.value;
+        if (session == null ||
+            session.isEmpty ||
+            (uid != null && uid != _midStr) ||
+            key.isEmpty ||
+            token.isEmpty ||
+            ttl <= 0)
+          return;
+        final result = await RefreshHttp.request(
+          this,
+          Api.confirmRefresh,
+          session: session,
+        );
+        if (_hasDelete || result == null) return;
+        cookieJar.domainCookies['bilibili.com']!['/']!.addAll(updates);
+        accessKey = key;
+        refresh = token;
+        expiresAt = _now + ttl;
+        grpcHeaders = GrpcHeaders.newHeaders(key);
+        await onChange();
+        if (!_hasDelete && identical(this, Accounts.main))
+          await LoginUtils.setWebCookie(this);
+      }
+    } on DioException {
+      // Keep existing credentials when the passport service is unavailable.
+    } on FormatException {
+      // Reject malformed cookies before confirming the rotation.
+    }
+  }
 
   bool _hasDelete = false;
 
   @override
   Future<void> delete() {
-    assert(_hasDelete = true);
+    _hasDelete = true;
     return Future.wait([cookieJar.deleteAll(), _box.delete(_midStr)]);
   }
 
   @override
-  Future<void> onChange() {
-    assert(!_hasDelete);
+  Future<void>? onChange() {
+    if (_hasDelete) return null;
     return _box.put(_midStr, this);
   }
 
@@ -96,6 +165,7 @@ class LoginAccount extends Account {
     'cookies': cookieJar.toJson(),
     'accessKey': accessKey,
     'refresh': refresh,
+    'expiresAt': expiresAt,
     'type': type.map((i) => i.index).toList(),
   };
 
@@ -111,6 +181,7 @@ class LoginAccount extends Account {
     this.accessKey,
     this.refresh, [
     Set<AccountType>? type,
+    this.expiresAt,
   ]) : type = type ?? {} {
     cookieJar.setBuvid3();
   }
@@ -120,6 +191,7 @@ class LoginAccount extends Account {
     json['accessKey'],
     json['refresh'],
     (json['type'] as Iterable?)?.map((i) => AccountType.values[i]).toSet(),
+    json['expiresAt'] as int?,
   );
 
   @override
@@ -134,7 +206,7 @@ class AnonymousAccount extends Account {
   @override
   final bool isLogin = false;
   @override
-  final DefaultCookieJar cookieJar = DefaultCookieJar()..setBuvid3();
+  final DefaultCookieJar cookieJar = DefaultCookieJar();
   @override
   final String? accessKey = null;
   @override
@@ -152,17 +224,49 @@ class AnonymousAccount extends Account {
   final Map<String, String> grpcHeaders = GrpcHeaders.newHeaders();
 
   @override
-  bool activated = false;
+  bool activated = true;
 
   @override
   Future<void> delete() {
     grpcHeaders['x-bili-fawkes-req-bin'] = GrpcHeaders.fawkes;
-    return cookieJar.deleteAll().whenComplete(cookieJar.setBuvid3);
+    return cookieJar.deleteAll().whenComplete(_getBuvid);
   }
 
   static final _instance = AnonymousAccount._();
 
-  AnonymousAccount._();
+  AnonymousAccount._() {
+    _getBuvid();
+  }
+
+  Future<void> _getBuvid() async {
+    try {
+      final res = await Request().get(
+        '/x/frontend/finger/spi',
+        options: Options(extra: {'account': const NoAccount()}),
+      );
+      final resData = res.data;
+      if (resData['code'] == 0) {
+        final data = resData['data'];
+        final String b3 = data['b_3'];
+        final String b4 = data['b_4'];
+        final bnut = (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
+        (cookieJar.domainCookies['bilibili.com'] ??= {'/': {}})['/']!
+          ..['buvid3'] = SerializableCookie(
+            Cookie('buvid3', b3)..setBiliDomain(),
+          )
+          ..['b_nut'] = SerializableCookie(
+            Cookie('b_nut', bnut)..setBiliDomain(),
+          )
+          ..['buvid4'] = SerializableCookie(
+            Cookie('buvid4', b4)..setBiliDomain(),
+          );
+      } else {
+        throw resData;
+      }
+    } catch (_) {
+      cookieJar.setBuvid3();
+    }
+  }
 
   factory AnonymousAccount() => _instance;
 

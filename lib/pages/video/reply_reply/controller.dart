@@ -73,7 +73,7 @@ class VideoReplyReplyController extends ReplyController
     subjectControl = data.subjectControl;
     upMid ??= data.subjectControl.upMid;
     paginationReply = data.paginationReply;
-    isEnd = data.cursor.isEnd;
+    isEnd = data.cursor.isEnd || data.paginationReply.nextOffset.isEmpty;
 
     // reply2Reply // isDialogue.not
     if (data is DetailListReply) {

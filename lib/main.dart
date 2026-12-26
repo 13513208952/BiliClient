@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:io';
+
+import 'package:PiliPlus/utils/accounts.dart';
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
@@ -135,6 +138,9 @@ void main() async {
 
   Request();
   Request.setCookie();
+  for (final account in Accounts.account.values) {
+    unawaited(account.refreshTokenIfNeeded());
+  }
   RequestUtils.syncHistoryStatus();
 
   SmartDialog.config.toast = SmartConfigToast(displayType: .onlyRefresh);

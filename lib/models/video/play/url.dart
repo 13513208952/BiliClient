@@ -59,6 +59,41 @@ class PlayUrlModel {
   Language? language;
   List<SegmentModel>? clipInfoList;
 
+  Set<int> get availableQualities => {
+    for (final v in dash?.video ?? const <VideoItem>[]) v.quality.code,
+  };
+
+  int get missingVideoQualityBelowHighest {
+    final available = availableQualities;
+    if (available.isEmpty) return -1;
+    final highest = available.reduce(max);
+    var best = -1;
+    for (final format in supportFormats ?? const <FormatItem>[]) {
+      final q = format.quality;
+      if (q != null && q < highest && q > best && !available.contains(q))
+        best = q;
+    }
+    return best;
+  }
+
+  void mergeVideoTracks(PlayUrlModel other) {
+    final video = dash?.video;
+    final extra = other.dash?.video;
+    if (video == null || extra == null || extra.isEmpty) return;
+    final available = availableQualities;
+    video.addAll(extra.where((v) => !available.contains(v.quality.code)));
+    video.sort((a, b) => b.quality.code.compareTo(a.quality.code));
+  }
+
+  int findAvailableVideoQuality(int preferred) {
+    final qualities = availableQualities;
+    var target = qualities.reduce(min);
+    for (final q in qualities) {
+      if (q <= preferred && q > target) target = q;
+    }
+    return target;
+  }
+
   PlayUrlModel.fromJson(Map<String, dynamic> json) {
     from = json['from'];
     result = json['result'];

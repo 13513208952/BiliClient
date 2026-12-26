@@ -1,5 +1,4 @@
 // edit from package:dio_cookie_manager
-import 'dart:async';
 import 'dart:io';
 
 import 'package:PiliPlus/http/api.dart';
@@ -44,7 +43,7 @@ class AccountManager extends Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final path = options.path;
 
-    late final Account account = options.extra['account'] ?? _findAccount(path);
+    final account = bindRequestAccount(options);
 
     if (account is NoAccount || _skipCookie(path)) return handler.next(options);
 
@@ -122,15 +121,13 @@ class AccountManager extends Interceptor {
         response,
       ).whenComplete(() => handler.next(response));
       assert(() {
-        future.catchError(
-          (Object e, StackTrace s) {
-            throw DioException(
-              requestOptions: response.requestOptions,
-              error: e,
-              stackTrace: s,
-            );
-          },
-        );
+        future.catchError((Object e, StackTrace s) {
+          throw DioException(
+            requestOptions: response.requestOptions,
+            error: e,
+            stackTrace: s,
+          );
+        });
         return true;
       }());
     }
@@ -147,18 +144,16 @@ class AccountManager extends Interceptor {
     }
     if (err.response != null &&
         !err.response!.requestOptions.path.startsWith(HttpString.appBaseUrl)) {
-      _saveCookies(
-        err.response!,
-      ).whenComplete(() => handler.next(err)).catchError(
-        (dynamic e, StackTrace s) {
-          final error = DioException(
-            requestOptions: err.response!.requestOptions,
-            error: e,
-            stackTrace: s,
-          );
-          handler.next(error);
-        },
-      );
+      _saveCookies(err.response!)
+          .whenComplete(() => handler.next(err))
+          .catchError((dynamic e, StackTrace s) {
+            final error = DioException(
+              requestOptions: err.response!.requestOptions,
+              error: e,
+              stackTrace: s,
+            );
+            handler.next(error);
+          });
     } else {
       handler.next(err);
     }
@@ -185,10 +180,11 @@ class AccountManager extends Interceptor {
     }
   }
 
-  Future<void> _saveCookies(Response response) async {
-    final Account account =
-        response.requestOptions.extra['account'] ??
-        _findAccount(response.requestOptions.path);
+  static Future<void> _saveCookies(Response response) async {
+    final account = boundRequestAccount(response.requestOptions);
+    if (account == null || account is NoAccount) {
+      return;
+    }
     final setCookies = response.headers[HttpHeaders.setCookieHeader];
     if (setCookies == null || setCookies.isEmpty) {
       return;
@@ -224,7 +220,7 @@ class AccountManager extends Interceptor {
     return path.contains('hdslb.com') || path.contains('biliimg.com');
   }
 
-  Account _findAccount(String path) => ApiType.loginApi.contains(path)
+  static Account _findAccount(String path) => ApiType.loginApi.contains(path)
       ? AnonymousAccount()
       : Accounts.get(
           AccountType.values.firstWhere(
@@ -232,6 +228,21 @@ class AccountManager extends Interceptor {
             orElse: () => AccountType.main,
           ),
         );
+
+  static Account bindRequestAccount(RequestOptions options) {
+    final explicitAccount = options.extra['account'];
+    if (explicitAccount is Account) {
+      return explicitAccount;
+    }
+    final resolvedAccount = _findAccount(options.path);
+    options.extra['account'] = resolvedAccount;
+    return resolvedAccount;
+  }
+
+  static Account? boundRequestAccount(RequestOptions options) {
+    final account = options.extra['account'];
+    return account is Account ? account : null;
+  }
 
   static Future<String> dioError(DioException error) async {
     switch (error.type) {
